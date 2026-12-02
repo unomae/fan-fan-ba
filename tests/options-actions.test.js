@@ -419,6 +419,35 @@ describe('設定頁：放在工具列', () => {
     expect($('actionPinnedCount').textContent).toBe('工具列 2／4');
   });
 
+  it('重新啟用一個已放在工具列的動作、工具列已滿：照樣啟用但先不放上工具列，計數維持 4／4', async () => {
+    await loadOptions({ actionList: [{ id: 'explain', builtin: true, enabled: false }, { ...customA, pinned: true }] });
+    await togglePin('長難句分析', true);
+    expect($('actionPinnedCount').textContent).toBe('工具列 4／4');
+
+    const enabled = row('解釋').querySelector('input[type="checkbox"]');
+    enabled.checked = true;
+    enabled.dispatchEvent(new Event('change'));
+    await flush(); await flush();
+    expect(stored('explain')).toEqual(expect.objectContaining({ enabled: true, pinned: false }));
+    expect(pinInput('解釋').checked).toBe(false);
+    expect($('actionPinnedCount').textContent).toBe('工具列 4／4');
+    expect($('actionPinNotice').textContent).toBe('工具列最多放 4 個動作，「解釋」已啟用，但先不放上工具列');
+
+    // 還有空位時重新啟用，pinned 照舊保留：先停用、放回工具列（停用中保留釘選），空出一格再啟用
+    const setEnabled = async (name, checked) => {
+      const input = row(name).querySelector('input[type="checkbox"]');
+      input.checked = checked;
+      input.dispatchEvent(new Event('change'));
+      await flush(); await flush();
+    };
+    await setEnabled('解釋', false);
+    await togglePin('解釋', true);
+    await togglePin('翻譯', false);
+    await setEnabled('解釋', true);
+    expect(stored('explain')).toEqual(expect.objectContaining({ enabled: true, pinned: true }));
+    expect($('actionPinnedCount').textContent).toBe('工具列 4／4');
+  });
+
   it('內建動作也能切換，只改 pinned', async () => {
     await loadOptions();
     await togglePin('翻譯', false);

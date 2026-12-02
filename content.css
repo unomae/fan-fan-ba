@@ -1770,11 +1770,13 @@ hr.g-deep-divider {
   top:           calc(100% + 6px) !important;
   right:         0;
   z-index:       1 !important;
-  display:       block !important;
+  /* 外框不捲動：只有動作清單捲，「編輯動作…」固定在底部，動作多時也不用捲到底才找得到 */
+  display:       flex !important;
+  flex-direction: column !important;
   min-width:     230px !important;
   max-width:     min(320px, calc(100vw - 16px)) !important;
   max-height:    min(360px, 60vh) !important;
-  overflow-y:    auto !important;
+  overflow:      hidden !important;
   margin:        0 !important;
   padding:       4px !important;
   background:    var(--ffb-surface) !important;
@@ -1786,13 +1788,11 @@ hr.g-deep-divider {
   text-align:    left !important;
 }
 #gemini-ai-toolbar .g-action-menu.g-am-up { top: auto !important; bottom: calc(100% + 6px) !important; }
-#gemini-ai-toolbar .g-am-list { list-style: none !important; margin: 0 !important; padding: 0 !important; }
+#gemini-ai-toolbar .g-am-list { list-style: none !important; margin: 0 !important; padding: 0 !important; flex: 1 1 auto !important; min-height: 0 !important; overflow-y: auto !important; }
 #gemini-ai-toolbar .g-am-row {
-  display: flex !important; align-items: center !important; gap: 2px !important;
-  margin: 0 !important; padding: 2px !important; border-radius: 7px !important;
+  display: flex !important; align-items: center !important;
+  margin: 0 !important; padding: 1px 0 !important;
 }
-#gemini-ai-toolbar .g-am-row:hover { background: color-mix(in srgb, var(--ffb-olive-12) 4%, transparent) !important; }
-#gemini-ai-toolbar .g-am-handle { color: var(--ffb-olive-9) !important; cursor: grab !important; font-size: 11px !important; padding: 0 3px !important; letter-spacing: -2px !important; user-select: none !important; }
 #gemini-ai-toolbar .g-action-menu button {
   all: unset;
   box-sizing: border-box !important;
@@ -1800,15 +1800,30 @@ hr.g-deep-divider {
   min-height: 28px !important; border-radius: 6px !important; cursor: pointer !important;
   color: inherit !important; font: inherit !important;
 }
-#gemini-ai-toolbar .g-action-menu button:disabled { opacity: 0.3 !important; cursor: default !important; }
 #gemini-ai-toolbar .g-action-menu button:focus-visible { outline: 2px solid var(--ffb-focus) !important; outline-offset: -1px !important; }
-#gemini-ai-toolbar .g-action-menu .g-am-run { flex: 1 !important; justify-content: flex-start !important; gap: 8px !important; padding: 0 8px !important; min-width: 0 !important; }
-#gemini-ai-toolbar .g-action-menu .g-am-run span { overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }
-#gemini-ai-toolbar .g-action-menu .g-am-icon { width: 26px !important; color: var(--ffb-olive-11) !important; }
-#gemini-ai-toolbar .g-action-menu button:not(:disabled):hover { background: color-mix(in srgb, var(--ffb-olive-12) 6%, transparent) !important; }
-#gemini-ai-toolbar .g-action-menu .g-am-pin.g-am-pinned { color: var(--ffb-lime-11) !important; }
-#gemini-ai-toolbar .g-am-notice { font-size: 12px !important; color: var(--ffb-red-11) !important; padding: 0 8px !important; }
-#gemini-ai-toolbar .g-am-notice:empty { display: none !important; }
+/* 每列一整顆按鈕：圖示、名稱（太長就省略）、右邊數字鍵帽 */
+#gemini-ai-toolbar .g-action-menu .g-am-run,
+#gemini-ai-toolbar .g-action-menu .g-am-edit { flex: 1 1 auto !important; width: 100% !important; justify-content: flex-start !important; gap: 8px !important; padding: 0 8px !important; min-width: 0 !important; }
+#gemini-ai-toolbar .g-action-menu .g-am-name { flex: 1 1 auto !important; min-width: 0 !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }
+#gemini-ai-toolbar .g-action-menu .g-am-key {
+  all: unset;
+  box-sizing: border-box !important;
+  flex: 0 0 auto !important;
+  min-width: 18px !important;
+  padding: 2px 5px !important;
+  border: 1px solid var(--ffb-olive-6) !important;
+  border-bottom-width: 2px !important;
+  border-radius: 4px !important;
+  background: var(--ffb-olive-3) !important;
+  color: var(--ffb-olive-11) !important;
+  font: 700 10px/1 ui-monospace, Consolas, monospace !important;
+  text-align: center !important;
+  white-space: nowrap !important;
+}
+#gemini-ai-toolbar .g-action-menu button:hover { background: color-mix(in srgb, var(--ffb-olive-12) 6%, transparent) !important; }
+/* 最下面「編輯動作…」：與動作清單隔一條線，字色淡一階 */
+#gemini-ai-toolbar .g-am-footer { flex: none !important; margin: 4px 0 0 !important; padding: 4px 0 0 !important; border-top: 1px solid var(--ffb-olive-4) !important; }
+#gemini-ai-toolbar .g-action-menu .g-am-edit { display: flex !important; color: var(--ffb-olive-11) !important; }
 
 /* ── 自訂動作版面（欄位卡／原文標註／前後對照）── */
 .g-icon-btn[hidden] { display: none !important; }
@@ -2392,9 +2407,12 @@ hr.g-deep-divider {
   word-break: break-word !important;
 }
 
+/* 按鈕寫出文字後一列放不下（面板內寬 210px），改成上下兩列：
+   上列是撐滿的三段切換「雙語｜譯文｜原文」，下列是複製與停止／還原。
+   每顆按鈕的文字不換行；面板寬度不變，320 寬的網頁上仍在視窗內（right 72 + 228 = 300）。 */
 .ffb-page-panel-controls {
   display: grid !important;
-  grid-template-columns: minmax(0, 1fr) auto !important;
+  grid-template-columns: minmax(0, 1fr) !important;
   gap: 6px !important;
   align-items: center !important;
 }
@@ -2404,6 +2422,12 @@ hr.g-deep-divider {
   display: flex !important;
   gap: 4px !important;
   margin-top: 0 !important;
+  min-width: 0 !important;
+}
+
+/* 三段切換：按鈕相連、只有兩端圓角，邊線重疊 1px */
+.ffb-page-panel-modes {
+  gap: 0 !important;
 }
 
 .ffb-page-panel-modes button,
@@ -2432,14 +2456,46 @@ hr.g-deep-divider {
 }
 
 .ffb-page-panel-modes button {
-  flex: 1 !important;
-  min-width: 28px !important;
+  position: relative !important;
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
   height: 28px !important;
+  border-radius: 0 !important;
+  white-space: nowrap !important;
+}
+
+.ffb-page-panel-modes button + button {
+  margin-left: -1px !important;
+}
+
+.ffb-page-panel-modes button:first-child {
+  border-radius: 6px 0 0 6px !important;
+}
+
+.ffb-page-panel-modes button:last-child {
+  border-radius: 0 6px 6px 0 !important;
+}
+
+/* 選中、hover、焦點的那段疊在鄰居上面，邊線與焦點外框才不會被蓋掉 */
+.ffb-page-panel-modes button:hover,
+.ffb-page-panel-modes button:focus-visible,
+.ffb-page-panel-modes button.ffb-page-active {
+  z-index: 1 !important;
 }
 
 .ffb-page-panel-actions button {
   width: 28px !important;
   height: 28px !important;
+  white-space: nowrap !important;
+}
+
+/* 兩顆複製鈕寫出「複製譯文」「複製雙語」，平分停止／還原以外的寬度 */
+.ffb-page-panel-actions button[data-action="copy-translation"],
+.ffb-page-panel-actions button[data-action="copy-bilingual"] {
+  flex: 1 1 0 !important;
+  width: auto !important;
+  min-width: 0 !important;
+  padding: 0 6px !important;
 }
 
 .ffb-page-panel-modes button:hover,

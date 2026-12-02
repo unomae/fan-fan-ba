@@ -141,13 +141,14 @@ function ensurePageTranslationPanel() {
     ffbEl('div', { class: 'ffb-page-learning-summary', hidden: '' }),
     ffbEl('div', { class: 'ffb-page-panel-controls' }, [
       ffbEl('div', { class: 'ffb-page-panel-modes', 'aria-label': '全文翻譯顯示模式' }, [
-        button({ 'data-mode': 'bilingual', title: '雙語', 'aria-label': '顯示雙語' }, '雙'),
-        button({ 'data-mode': 'translation', title: '只看譯文', 'aria-label': '只看譯文' }, '譯'),
-        button({ 'data-mode': 'original', title: '只看原文', 'aria-label': '只看原文' }, '原')
+        // 三段切換直接寫出模式名稱；data-mode 與 aria-label 是既有掛點，不改
+        button({ 'data-mode': 'bilingual', title: '雙語', 'aria-label': '顯示雙語' }, '雙語'),
+        button({ 'data-mode': 'translation', title: '只看譯文', 'aria-label': '只看譯文' }, '譯文'),
+        button({ 'data-mode': 'original', title: '只看原文', 'aria-label': '只看原文' }, '原文')
       ]),
       ffbEl('div', { class: 'ffb-page-panel-actions' }, [
-        button({ 'data-action': 'copy-translation', title: '複製譯文', 'aria-label': '複製全文翻譯譯文' }, '譯'),
-        button({ 'data-action': 'copy-bilingual', title: '複製雙語', 'aria-label': '複製全文翻譯雙語對照' }, '雙'),
+        button({ 'data-action': 'copy-translation', title: '複製譯文', 'aria-label': '複製全文翻譯譯文' }, '複製譯文'),
+        button({ 'data-action': 'copy-bilingual', title: '複製雙語', 'aria-label': '複製全文翻譯雙語對照' }, '複製雙語'),
         button({ 'data-action': 'stop', title: '停止', 'aria-label': '停止全文翻譯' }, '■'),
         button({ 'data-action': 'restore', title: '還原', 'aria-label': '還原全文翻譯' }, '↺')
       ])

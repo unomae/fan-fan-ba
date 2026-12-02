@@ -257,9 +257,19 @@
       return moved;
     }
 
-    function setActionEnabled(id, enabled) {
-      const list = actionListState.map(action => (action.id === id ? { ...action, enabled } : action));
-      return persistActionList(list, enabled ? '✓ 已啟用' : '✓ 已停用');
+    // 重新啟用一個「放在工具列」的動作時，工具列若已滿：照樣啟用，但先不放上工具列並說明。
+    // 這樣「啟用＋放在工具列」勾著的就一定出現在工具列，計數不會變成 5／4
+    async function setActionEnabled(id, enabled) {
+      const target = actionListState.find(action => action.id === id);
+      const max = CustomActions.MAX_PINNED_ACTIONS;
+      const overflow = Boolean(enabled && target && !target.enabled && target.pinned
+        && countToolbarPinned(actionListState) >= max);
+      const list = actionListState.map(action => (action.id === id
+        ? { ...action, enabled, ...(overflow ? { pinned: false } : {}) }
+        : action));
+      const saved = await persistActionList(list, enabled ? '✓ 已啟用' : '✓ 已停用');
+      if (saved && overflow) setActionPinNotice(`工具列最多放 ${max} 個動作，「${target.name}」已啟用，但先不放上工具列`);
+      return saved;
     }
 
     // 工具列實際會顯示的動作數：只算「釘選且啟用」的，判準與 content/toolbar.js 的 getPinnedToolbarActions 一致

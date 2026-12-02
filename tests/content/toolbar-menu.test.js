@@ -1,4 +1,5 @@
-// 工具列依動作清單顯示＋「⋯」更多動作選單（釘選、排序、鍵盤、視窗邊界）
+// 工具列依動作清單顯示＋「⋯」更多動作選單（數字鍵、方向鍵、編輯動作、視窗邊界）
+// 釘選與排序已移到設定頁「自訂動作」，測試在 tests/options-actions.test.js
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -18,7 +19,7 @@ const custom = (id, extra = {}) => ({
 
 let store;
 
-function loadToolbar() {
+function loadToolbar({ maxPinned } = {}) {
   document.body.innerHTML = '<p>text</p>';
   Object.defineProperty(window, 'innerWidth', { value: 900, configurable: true });
   Object.defineProperty(window, 'innerHeight', { value: 700, configurable: true });
@@ -35,7 +36,12 @@ function loadToolbar() {
     requestAnimationFrame: cb => cb()
   });
   context.globalThis = context;
-  ['custom-actions.js', 'content/dom.js', 'content/custom-action-render.js', 'content/toolbar.js']
+  runContentScript('custom-actions.js', context);
+  // 測工具列上限只有一個來源：把 custom-actions.js 匯出的上限換掉，工具列要跟著變
+  if (maxPinned !== undefined) {
+    context.FanFanBaCustomActions = { ...context.FanFanBaCustomActions, MAX_PINNED_ACTIONS: maxPinned };
+  }
+  ['content/dom.js', 'content/custom-action-render.js', 'content/toolbar.js']
     .forEach(file => runContentScript(file, context));
   vm.runInContext('var toolbar = null; var savedSel = null;', context);
   vm.runInContext('toolbar = createToolbar();', context);
@@ -46,11 +52,17 @@ const bar = () => document.getElementById('gemini-ai-toolbar');
 const barLabels = () => [...bar().querySelectorAll(':scope > .g-btn')].map(btn => btn.getAttribute('aria-label'));
 const menu = () => bar().querySelector('.g-action-menu');
 const menuRows = () => [...menu().querySelectorAll('.g-am-row')];
-const menuNames = () => menuRows().map(row => row.querySelector('.g-am-run').textContent);
-const menuButton = (name, role) => menuRows()
-  .find(row => row.querySelector('.g-am-run').textContent === name)
-  .querySelector(`[data-role="${role}"]`);
-const key = (target, keyName) => target.dispatchEvent(new KeyboardEvent('keydown', { key: keyName, bubbles: true }));
+const menuNames = () => menuRows().map(row => row.querySelector('.g-am-name').textContent);
+const menuRun = name => menuRows()
+  .find(row => row.querySelector('.g-am-name').textContent === name)
+  .querySelector('.g-am-run');
+const menuKeys = () => menuRows().map(row => row.querySelector('.g-am-key')?.textContent ?? null);
+const editButton = () => menu().querySelector('.g-am-edit');
+const key = (target, keyName, init = {}) => {
+  const event = new KeyboardEvent('keydown', { key: keyName, bubbles: true, cancelable: true, ...init });
+  target.dispatchEvent(event);
+  return event;
+};
 
 function setList(context, list) {
   const normalized = context.FanFanBaCustomActions.normalizeActionList(list);
@@ -93,8 +105,8 @@ describe('工具列：依動作清單顯示', () => {
       expect(barLabels()).toEqual(['翻譯', '解釋這個', '優化精進', '更多動作']);
     }
     bar().querySelector('.g-more').click();
-    expect(menuButton('長難句分析', 'pin').getAttribute('aria-pressed')).toBe('false');
-    menuButton('長難句分析', 'run').click();
+    expect(menuNames()).toContain('長難句分析');
+    menuRun('長難句分析').click();
     expect(context.triggerAction).toHaveBeenCalledWith('analyze');
     expect(context.runCustomAction).not.toHaveBeenCalled();
   });
@@ -109,7 +121,7 @@ describe('「⋯」選單', () => {
     bar().querySelector('.g-more').click();
     expect(menuNames()).toEqual(['翻譯', '解釋這個', '長難句分析', '自訂a']);
     expect(bar().querySelector('.g-more').getAttribute('aria-expanded')).toBe('true');
-    expect(document.activeElement).toBe(menuButton('翻譯', 'run'));
+    expect(document.activeElement).toBe(menuRun('翻譯'));
 
     key(document.activeElement, 'Escape');
     expect(menu()).toBeNull();
@@ -117,87 +129,114 @@ describe('「⋯」選單', () => {
     expect(bar().querySelector('.g-more').getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('方向鍵在同一欄上下移動焦點，到底從頭；Enter（按鈕原生）執行並關閉選單', () => {
+  it('方向鍵在動作與「編輯動作…」之間上下移動焦點，到底從頭；Enter（按鈕原生）執行並關閉選單', () => {
     const context = loadToolbar();
     setList(context, [custom('a')]);
     bar().querySelector('.g-more').click();
     key(document.activeElement, 'ArrowDown');
-    expect(document.activeElement).toBe(menuButton('解釋這個', 'run'));
-    menuButton('解釋這個', 'pin').focus();
-    key(document.activeElement, 'ArrowDown');
-    expect(document.activeElement).toBe(menuButton('優化精進', 'pin'));
+    expect(document.activeElement).toBe(menuRun('解釋這個'));
     key(document.activeElement, 'ArrowDown');
     key(document.activeElement, 'ArrowDown');
     key(document.activeElement, 'ArrowDown');
-    expect(document.activeElement).toBe(menuButton('翻譯', 'pin'));
+    expect(document.activeElement).toBe(menuRun('自訂a'));
+    key(document.activeElement, 'ArrowDown');
+    expect(document.activeElement).toBe(editButton());
+    key(document.activeElement, 'ArrowDown');
+    expect(document.activeElement).toBe(menuRun('翻譯'));
     key(document.activeElement, 'ArrowUp');
-    expect(document.activeElement).toBe(menuButton('自訂a', 'pin'));
+    expect(document.activeElement).toBe(editButton());
 
-    menuButton('自訂a', 'run').click();
+    menuRun('自訂a').click();
     expect(context.runCustomAction).toHaveBeenCalledWith(expect.objectContaining({ id: 'custom-a' }));
     expect(menu()).toBeNull();
   });
 
-  it('釘選寫回 storage 並出現在工具列；超過 4 個顯示提示、不寫入', async () => {
+  it('每列是圖示、名稱、右邊數字鍵帽；第 10 個以後沒有鍵帽', () => {
     const context = loadToolbar();
-    setList(context, [custom('a'), custom('b', { order: 11 })]);
+    const extras = Array.from({ length: 7 }, (_, i) => custom(i + 1, { order: 10 + i }));
+    setList(context, extras);
     bar().querySelector('.g-more').click();
-    expect(menuButton('自訂a', 'pin').getAttribute('aria-pressed')).toBe('false');
-
-    menuButton('自訂a', 'pin').focus(); // jsdom 的 click() 不會移動焦點，實際點擊會
-    menuButton('自訂a', 'pin').click();
-    await flush(); await flush();
-    expect(store.actionList.find(action => action.id === 'custom-a').pinned).toBe(true);
-    expect(barLabels()).toContain('自訂a');
-    expect(menuButton('自訂a', 'pin').getAttribute('aria-pressed')).toBe('true');
-    expect(document.activeElement).toBe(menuButton('自訂a', 'pin')); // 重畫後焦點留在原按鈕
-
-    chrome.storage.local.set.mockClear();
-    menuButton('自訂b', 'pin').click();
-    await flush();
-    expect(chrome.storage.local.set).not.toHaveBeenCalled();
-    expect(menu().querySelector('.g-am-notice').textContent).toBe('工具列最多放 4 個動作，請先取消一個');
-    expect(barLabels()).not.toContain('自訂b');
+    expect(menuRows()).toHaveLength(11);
+    expect(menuKeys()).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', null, null]);
+    const first = menuRun('翻譯');
+    expect(first.querySelector('svg')).not.toBeNull();
+    expect(first.getAttribute('aria-keyshortcuts')).toBe('1');
+    expect(first.querySelector('.g-am-key').getAttribute('aria-hidden')).toBe('true');
+    expect(menuRun('自訂7').hasAttribute('aria-keyshortcuts')).toBe(false);
+    // 拖曳把手、釘選、上移、下移都不在選單裡
+    expect(menu().querySelectorAll('[draggable], [data-role="pin"], [data-role="up"], [data-role="down"]')).toHaveLength(0);
   });
 
-  it('上移下移寫回順序，工具列跟著變，焦點留在同一個動作的同一顆按鈕', async () => {
-    const context = loadToolbar();
-    setList(context, []);
-    bar().querySelector('.g-more').click();
-    expect(menuButton('翻譯', 'up').disabled).toBe(true);
-    expect(menuButton('長難句分析', 'down').disabled).toBe(true);
-
-    menuButton('優化精進', 'up').focus();
-    menuButton('優化精進', 'up').click();
-    await flush(); await flush();
-    expect(menuNames()).toEqual(['翻譯', '優化精進', '解釋這個', '長難句分析']);
-    expect(barLabels()).toEqual(['翻譯', '優化精進', '解釋這個', '更多動作']);
-    expect(store.actionList.map(action => [action.id, action.order]))
-      .toEqual([['translate', 0], ['optimize', 1], ['explain', 2], ['analyze', 3]]);
-    expect(document.activeElement).toBe(menuButton('優化精進', 'up'));
-  });
-
-  it('停用的動作不在選單裡，上移會跳過它、跟選單上相鄰的交換', async () => {
-    const context = loadToolbar();
-    setList(context, [{ id: 'explain', builtin: true, enabled: false }]);
-    bar().querySelector('.g-more').click();
-    menuButton('優化精進', 'up').click();
-    await flush(); await flush();
-    expect(menuNames()).toEqual(['優化精進', '翻譯', '長難句分析']);
-    expect(store.actionList.map(action => action.id)).toEqual(['optimize', 'translate', 'explain', 'analyze']);
-  });
-
-  it('拖曳排序', async () => {
+  it('數字鍵執行第 N 個動作並關閉選單；按鍵不往網頁傳，組合鍵與超出範圍不執行', () => {
     const context = loadToolbar();
     setList(context, [custom('a')]);
+    const pageKeydown = jest.fn();
+    const pageKeyup = jest.fn();
+    document.addEventListener('keydown', pageKeydown);
+    document.addEventListener('keyup', pageKeyup);
+    try {
+      bar().querySelector('.g-more').click();
+      // ⌘2／Ctrl+2 是瀏覽器切分頁，不攔、不執行
+      key(document.activeElement, '2', { metaKey: true });
+      key(document.activeElement, '2', { ctrlKey: true });
+      expect(context.triggerAction).not.toHaveBeenCalled();
+      expect(menu()).not.toBeNull();
+      pageKeydown.mockClear();
+
+      // 只有 5 個動作：按 9 不執行、選單留著，但按鍵仍不往網頁傳
+      const nine = key(document.activeElement, '9');
+      expect(nine.defaultPrevented).toBe(true);
+      expect(menu()).not.toBeNull();
+      expect(pageKeydown).not.toHaveBeenCalled();
+
+      const two = key(document.activeElement, '2');
+      expect(context.triggerAction).toHaveBeenCalledWith('explain');
+      expect(context.triggerAction).toHaveBeenCalledTimes(1);
+      expect(menu()).toBeNull();
+      expect(two.defaultPrevented).toBe(true);
+      expect(pageKeydown).not.toHaveBeenCalled();
+      // 選單關了，放開按鍵的 keyup 也不落到網頁
+      document.body.dispatchEvent(new KeyboardEvent('keyup', { key: '2', bubbles: true }));
+      expect(pageKeyup).not.toHaveBeenCalled();
+      // 只擋那一次，之後網頁照常收到
+      document.body.dispatchEvent(new KeyboardEvent('keyup', { key: '2', bubbles: true }));
+      expect(pageKeyup).toHaveBeenCalledTimes(1);
+
+      bar().querySelector('.g-more').click();
+      key(document.activeElement, '5');
+      expect(context.runCustomAction).toHaveBeenCalledWith(expect.objectContaining({ id: 'custom-a' }));
+      expect(menu()).toBeNull();
+    } finally {
+      document.removeEventListener('keydown', pageKeydown);
+      document.removeEventListener('keyup', pageKeyup);
+    }
+  });
+
+  it('數字鍵只在焦點在選單裡時生效：焦點在網頁上按數字不執行', () => {
+    const context = loadToolbar();
     bar().querySelector('.g-more').click();
-    const rowOf = name => menuRows().find(row => row.querySelector('.g-am-run').textContent === name);
-    rowOf('自訂a').dispatchEvent(new Event('dragstart', { bubbles: true }));
-    const drop = new Event('drop', { bubbles: true, cancelable: true });
-    rowOf('翻譯').dispatchEvent(drop);
-    await flush(); await flush();
-    expect(menuNames()).toEqual(['自訂a', '翻譯', '解釋這個', '優化精進', '長難句分析']);
-    expect(drop.defaultPrevented).toBe(true);
+    document.querySelector('p').dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+    expect(context.triggerAction).not.toHaveBeenCalled();
+    expect(menu()).not.toBeNull();
+  });
+
+  it('最下面「編輯動作…」開設定頁的自訂動作分類，並關閉選單', () => {
+    loadToolbar();
+    chrome.runtime.sendMessage.mockReturnValue(Promise.resolve({}));
+    bar().querySelector('.g-more').click();
+    const rows = [...menu().querySelectorAll('.g-am-run, .g-am-edit')];
+    expect(rows[rows.length - 1]).toBe(editButton());
+    expect(editButton().textContent).toBe('編輯動作…');
+    expect(editButton().querySelector('.g-am-key')).toBeNull();
+    editButton().click();
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: 'OPEN_OPTIONS', section: 'actions' });
+    expect(menu()).toBeNull();
+  });
+
+  it('工具列上限只讀 custom-actions.js 的 MAX_PINNED_ACTIONS（換成 2 就只放 2 個）', () => {
+    const context = loadToolbar({ maxPinned: 2 });
+    setList(context, [custom('a', { pinned: true })]);
+    expect(barLabels()).toEqual(['翻譯', '解釋這個', '更多動作']);
   });
 
   it('選單不超出視窗：下方放不下往上開，右邊超出就往左收', () => {

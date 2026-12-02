@@ -21,11 +21,18 @@ const TOOLBAR_BUILTIN_BUTTONS = {
     ]
   }
 };
-const TOOLBAR_MAX_PINNED = 4;
+// 工具列上限只認 custom-actions.js 的 MAX_PINNED_ACTIONS（manifest 裡 custom-actions.js 先於本檔載入），
+// 設定頁的「工具列 N／4」與擋第 5 個也讀同一個常數
+const TOOLBAR_MAX_PINNED = globalThis.FanFanBaCustomActions?.MAX_PINNED_ACTIONS;
+// 選單裡前 9 個動作有數字鍵帽，選單開著時按 1–9 直接執行
+const ACTION_MENU_KEY_COUNT = 9;
+const ACTION_MENU_EDIT_SHAPES = [
+  ['path', { d: 'M12 20h9' }],
+  ['path', { d: 'M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z' }]
+];
 const TOOLBAR_MORE_SHAPES = [['circle', { cx: 5, cy: 12, r: 1 }], ['circle', { cx: 12, cy: 12, r: 1 }], ['circle', { cx: 19, cy: 12, r: 1 }]];
 
 let toolbarActionList = null; // 動作清單（main.js 讀 storage 後設定）；還沒讀到時用內建三個
-let actionMenuDragId = null;
 
 function toolbarIcon(shapes, size = 16) {
   return ffbSvgIcon({
@@ -117,16 +124,25 @@ function setToolbarActionList(list) {
   renderActionMenu();
 }
 
-// ── 「⋯」選單：全部已啟用動作，可執行、釘選、排序 ────
+// ── 「⋯」選單：全部已啟用動作，可執行；排序與釘選在設定頁「自訂動作」 ────
 
 function openActionMenu() {
   if (!toolbar) return;
   closeActionMenu();
+  const edit = ffbEl('button', { type: 'button', class: 'g-am-edit', dataset: { role: 'edit' } }, [
+    toolbarIcon(ACTION_MENU_EDIT_SHAPES, 15),
+    ffbEl('span', { class: 'g-am-name' }, '編輯動作…')
+  ]);
+  edit.addEventListener('click', e => {
+    e.stopPropagation();
+    openActionEditor();
+  });
   const menu = ffbEl('div', { class: 'g-action-menu', role: 'dialog', 'aria-label': '更多動作' }, [
     ffbEl('ul', { class: 'g-am-list' }),
-    ffbEl('div', { class: 'g-am-notice', role: 'status' })
+    ffbEl('div', { class: 'g-am-footer' }, edit)
   ]);
   menu.addEventListener('keydown', onActionMenuKeydown);
+  menu.addEventListener('keyup', onActionMenuKeyup);
   menu.addEventListener('click', e => e.stopPropagation());
   toolbar.appendChild(menu);
   toolbar.querySelector('.g-more')?.setAttribute('aria-expanded', 'true');
@@ -141,6 +157,14 @@ function closeActionMenu({ restoreFocus = false } = {}) {
   menu.remove();
   toolbar.querySelector('.g-more')?.setAttribute('aria-expanded', 'false');
   if (restoreFocus) toolbar.querySelector('.g-more')?.focus();
+}
+
+// 「編輯動作…」：開設定頁的「自訂動作」分類（background 只接受白名單內的分類）
+function openActionEditor() {
+  closeActionMenu();
+  try {
+    Promise.resolve(chrome.runtime.sendMessage({ type: 'OPEN_OPTIONS', section: 'actions' })).catch(() => {});
+  } catch { /* 擴充功能重新載入後舊頁面的 runtime 已失效，靜默忽略 */ }
 }
 
 // 預設在工具列下方靠右；下方放不下改往上，左右超出就貼齊視窗邊
@@ -162,62 +186,47 @@ function positionActionMenu(menu) {
   }
 }
 
+// 每列：圖示、名稱、右邊鍵帽（前 9 個）
 function renderActionMenu() {
   const menu = toolbar?.querySelector('.g-action-menu');
   if (!menu) return;
-  // 重畫前記下焦點在哪個動作的哪顆按鈕，重畫後還原（排序、釘選後可以連按）
+  // 清單在選單開著時被 storage 變更重畫：記下焦點在哪個動作，重畫後還原
   const focused = menu.contains(document.activeElement) ? document.activeElement : null;
-  const focusKey = focused ? [focused.closest('.g-am-row')?.dataset.id, focused.dataset.role] : null;
+  const focusId = focused?.closest('.g-am-row')?.dataset.id;
 
-  const actions = getEnabledToolbarActions();
-  const pinnedIds = new Set(getPinnedToolbarActions().map(action => action.id));
   const list = menu.querySelector('.g-am-list');
-  ffbClear(list).append(...actions.map((action, index) => {
+  ffbClear(list).append(...getEnabledToolbarActions().map((action, index) => {
     const label = getToolbarActionLabel(action);
-    const pinned = pinnedIds.has(action.id);
-    const button = (role, attrs, children, onClick) => {
-      const btn = ffbEl('button', { type: 'button', dataset: { role }, ...attrs }, children);
-      btn.addEventListener('click', e => { e.stopPropagation(); onClick(); });
-      return btn;
-    };
-    const row = ffbEl('li', { class: 'g-am-row', dataset: { id: action.id }, draggable: 'true' }, [
-      ffbEl('span', { class: 'g-am-handle', 'aria-hidden': 'true', title: '拖曳排序' }, '⋮⋮'),
-      button('run', { class: 'g-am-run' }, [buildToolbarActionIcon(action, 15), ffbEl('span', null, label)], () => runToolbarAction(action)),
-      button('pin', {
-        class: `g-am-icon g-am-pin${pinned ? ' g-am-pinned' : ''}`, 'aria-pressed': pinned ? 'true' : 'false',
-        'aria-label': `${pinned ? '取消釘選' : '釘選到工具列'}：${label}`, title: pinned ? '取消釘選' : '釘選到工具列'
-      }, toolbarIcon([['path', { d: 'M12 17v5' }], ['path', { d: 'M5 17h14v-1.8a2 2 0 0 0-1.1-1.8l-1.8-.9A2 2 0 0 1 15 10.8V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2Z' }]], 13),
-      () => toggleActionPinned(action.id)),
-      button('up', { class: 'g-am-icon', 'aria-label': `上移：${label}`, title: '上移', disabled: index === 0 }, '↑', () => moveToolbarAction(action.id, -1)),
-      button('down', { class: 'g-am-icon', 'aria-label': `下移：${label}`, title: '下移', disabled: index === actions.length - 1 }, '↓', () => moveToolbarAction(action.id, 1))
-    ]);
-    row.addEventListener('dragstart', e => {
-      actionMenuDragId = action.id;
-      e.dataTransfer?.setData('text/plain', action.id);
+    const keyName = index < ACTION_MENU_KEY_COUNT ? String(index + 1) : '';
+    const run = ffbEl('button', {
+      type: 'button', class: 'g-am-run', dataset: { role: 'run' },
+      'aria-keyshortcuts': keyName || null
+    }, [
+      buildToolbarActionIcon(action, 15),
+      ffbEl('span', { class: 'g-am-name' }, label),
+      keyName && ffbEl('kbd', { class: 'g-am-key', 'aria-hidden': 'true' }, keyName)
+    ].filter(Boolean));
+    run.addEventListener('click', e => {
+      e.stopPropagation();
+      runToolbarAction(action);
     });
-    row.addEventListener('dragover', e => e.preventDefault());
-    row.addEventListener('drop', e => {
-      e.preventDefault();
-      if (actionMenuDragId && actionMenuDragId !== action.id) moveToolbarActionTo(actionMenuDragId, action.id);
-      actionMenuDragId = null;
-    });
-    return row;
+    return ffbEl('li', { class: 'g-am-row', dataset: { id: action.id } }, run);
   }));
 
-  if (focusKey) {
-    const row = [...list.querySelectorAll('.g-am-row')].find(item => item.dataset.id === focusKey[0]);
-    const target = row?.querySelector(`[data-role="${focusKey[1]}"]`);
-    if (target && !target.disabled) target.focus();
-    else row?.querySelector('[data-role="run"]')?.focus();
+  if (focusId) {
+    const row = [...list.querySelectorAll('.g-am-row')].find(item => item.dataset.id === focusId);
+    (row?.querySelector('.g-am-run') || list.querySelector('.g-am-run') || menu.querySelector('.g-am-edit'))?.focus();
   }
 }
 
-function setActionMenuNotice(message) {
-  const notice = toolbar?.querySelector('.g-am-notice');
-  if (notice) notice.textContent = message;
+// 數字鍵 1–9：執行選單裡第 N 個動作並關閉選單。焦點在選單裡才會收到（監聽掛在選單上），
+// 按鍵不往網頁傳；帶 Ctrl／Alt／⌘ 的組合鍵（瀏覽器切分頁等）不攔。
+function getActionMenuDigit(e) {
+  if (e.altKey || e.ctrlKey || e.metaKey) return 0;
+  return /^[1-9]$/.test(e.key) ? Number(e.key) : 0;
 }
 
-// 方向鍵在同一欄上下移動焦點；Esc 關閉並把焦點還給「⋯」
+// 方向鍵在動作與「編輯動作…」之間上下移動焦點，到底從頭；Esc 關閉並把焦點還給「⋯」
 function onActionMenuKeydown(e) {
   if (e.key === 'Escape') {
     e.preventDefault();
@@ -225,65 +234,40 @@ function onActionMenuKeydown(e) {
     closeActionMenu({ restoreFocus: true });
     return;
   }
+  const digit = getActionMenuDigit(e);
+  if (digit) {
+    e.preventDefault();
+    e.stopPropagation();
+    const action = getEnabledToolbarActions()[digit - 1];
+    if (!action) return;
+    // 選單關掉後焦點離開選單，放開按鍵的 keyup 會落到網頁上；擋掉這一次
+    swallowNextKeyup(e.key);
+    runToolbarAction(action);
+    return;
+  }
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-  const role = e.target?.dataset?.role || 'run';
-  const rows = [...toolbar.querySelectorAll('.g-action-menu .g-am-row')];
-  const index = rows.indexOf(e.target.closest?.('.g-am-row'));
-  const next = rows[(index + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length];
+  const items = [...toolbar.querySelectorAll('.g-action-menu .g-am-run, .g-action-menu .g-am-edit')];
+  const index = items.indexOf(e.target);
+  const next = items[(index + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length];
   if (!next) return;
   e.preventDefault();
-  const target = next.querySelector(`[data-role="${role}"]`);
-  (target && !target.disabled ? target : next.querySelector('[data-role="run"]')).focus();
+  next.focus();
 }
 
-// 寫回動作清單（走 custom-actions.js 的嚴格存檔）；storage 變更也會觸發 main.js 重讀
-async function saveToolbarActionList(list) {
-  const api = globalThis.FanFanBaCustomActions;
-  try {
-    const saved = api ? await api.saveActionList(list) : list;
-    setToolbarActionList(saved);
-    return true;
-  } catch (error) {
-    setActionMenuNotice(`儲存失敗：${error.message}`);
-    return false;
-  }
+// 數字鍵放開時也不往網頁傳（例如按了超出動作數的數字，選單還開著）
+function onActionMenuKeyup(e) {
+  if (getActionMenuDigit(e)) e.stopPropagation();
 }
 
-function withOrder(list) {
-  return list.map((action, order) => ({ ...action, order }));
-}
-
-function toggleActionPinned(id) {
-  const all = getAllToolbarActions();
-  const target = all.find(action => action.id === id);
-  if (!target) return Promise.resolve(false);
-  const pinnedCount = getEnabledToolbarActions().filter(action => action.pinned).length;
-  if (!target.pinned && pinnedCount >= TOOLBAR_MAX_PINNED) {
-    setActionMenuNotice(`工具列最多放 ${TOOLBAR_MAX_PINNED} 個動作，請先取消一個`);
-    return Promise.resolve(false);
-  }
-  setActionMenuNotice('');
-  return saveToolbarActionList(all.map(action => (action.id === id ? { ...action, pinned: !action.pinned } : action)));
-}
-
-// 選單只列已啟用的動作；上移下移是跟「選單裡相鄰的那個」交換位置
-function moveToolbarAction(id, delta) {
-  const visible = getEnabledToolbarActions();
-  const index = visible.findIndex(action => action.id === id);
-  const neighbor = visible[index + delta];
-  if (index === -1 || !neighbor) return Promise.resolve(false);
-  return moveToolbarActionTo(id, neighbor.id);
-}
-
-function moveToolbarActionTo(id, targetId) {
-  const all = getAllToolbarActions().slice();
-  const from = all.findIndex(action => action.id === id);
-  const to = all.findIndex(action => action.id === targetId);
-  if (from === -1 || to === -1 || from === to) return Promise.resolve(false);
-  const [moved] = all.splice(from, 1);
-  all.splice(to, 0, moved);
-  setActionMenuNotice('');
-  return saveToolbarActionList(withOrder(all));
+function swallowNextKeyup(key) {
+  const handler = event => {
+    if (event.key !== key) return;
+    event.stopPropagation();
+    window.removeEventListener('keyup', handler, true);
+  };
+  window.addEventListener('keyup', handler, true);
+  // 沒等到 keyup（例如切到別的視窗才放開）就不再攔，避免之後吃掉網頁的按鍵
+  setTimeout(() => window.removeEventListener('keyup', handler, true), 1000);
 }
 
 function showToolbar() {

@@ -1362,6 +1362,23 @@ describe('page translator panel + state controls', () => {
     expect(ensurePageTranslationPanel()).toBe(panel);
   });
 
+  it('writes out mode and copy button labels while keeping data-mode/data-action/aria-label hooks', () => {
+    const panel = ensurePageTranslationPanel();
+    const modes = [...panel.querySelectorAll('.ffb-page-panel-modes [data-mode]')]
+      .map(btn => [btn.dataset.mode, btn.textContent, btn.getAttribute('aria-label')]);
+    expect(modes).toEqual([
+      ['bilingual', '雙語', '顯示雙語'],
+      ['translation', '譯文', '只看譯文'],
+      ['original', '原文', '只看原文']
+    ]);
+    const copies = [...panel.querySelectorAll('.ffb-page-panel-actions [data-action^="copy-"]')]
+      .map(btn => [btn.dataset.action, btn.textContent, btn.getAttribute('aria-label')]);
+    expect(copies).toEqual([
+      ['copy-translation', '複製譯文', '複製全文翻譯譯文'],
+      ['copy-bilingual', '複製雙語', '複製全文翻譯雙語對照']
+    ]);
+  });
+
   it('reflects progress and toggles mode/density from panel buttons', () => {
     ensurePageTranslationPanel();
     ctxRun('pageTranslationState.done = 2; pageTranslationState.total = 5; pageTranslationState.running = true;');
