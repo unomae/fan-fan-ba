@@ -45,13 +45,25 @@
       }
     }
 
-    function activateSettingsPanel(panelName, { updateHistory = true } = {}) {
+    // 側欄「總覽」與各分類按鈕：aria-current 一次只在一顆上；
+    // .settings-shell 的 is-detail 讓窄螢幕收起側欄、顯示「← 返回總覽」
+    function setSidebarCurrent(panelName) {
       document.querySelectorAll('.settings-tab[data-panel]').forEach(tab => {
         const isActive = tab.dataset.panel === panelName;
         tab.classList.toggle('is-active', isActive);
         if (isActive) tab.setAttribute('aria-current', 'true');
         else tab.removeAttribute('aria-current');
       });
+      const home = $('btnSettingsHome');
+      if (home) {
+        if (panelName) home.removeAttribute('aria-current');
+        else home.setAttribute('aria-current', 'true');
+      }
+      document.querySelector('.settings-shell')?.classList.toggle('is-detail', !!panelName);
+    }
+
+    function activateSettingsPanel(panelName, { updateHistory = true } = {}) {
+      setSidebarCurrent(panelName);
 
       document.querySelectorAll('.settings-panel[data-panel-content]').forEach(panel => {
         panel.hidden = panel.dataset.panelContent !== panelName;
@@ -68,15 +80,17 @@
 
     function showSettingsOverview({ updateHistory = true } = {}) {
       const from = document.querySelector('.settings-tab.is-active[data-panel]');
-      document.querySelectorAll('.settings-tab[data-panel]').forEach(tab => {
-        tab.classList.remove('is-active');
-        tab.removeAttribute('aria-current');
-      });
+      setSidebarCurrent('');
       if ($('settingsOverview')) $('settingsOverview').hidden = false;
       if ($('settingsDetail')) $('settingsDetail').hidden = true;
       if (updateHistory) setSettingsHash('');
-      // 鍵盤使用者回到剛才那張卡片
-      from?.focus({ preventScroll: true });
+      // 鍵盤使用者回到剛才那個分類：側欄看得到就回側欄那顆；
+      // 窄螢幕側欄不顯示（沒有版面框），改回總覽上同一分類的狀態列
+      if (!from) return;
+      const target = from.getClientRects().length
+        ? from
+        : document.querySelector(`.overview-row[data-go-panel="${from.dataset.panel}"]`) || from;
+      target.focus({ preventScroll: true });
     }
 
     function routeSettingsFromHash() {
@@ -95,7 +109,8 @@
         tab.addEventListener('click', () => activateSettingsPanel(tab.dataset.panel));
       });
       $('btnBackToOverview')?.addEventListener('click', () => showSettingsOverview());
-      // 總覽上「需要注意」與「未儲存」提示裡的按鈕
+      $('btnSettingsHome')?.addEventListener('click', () => showSettingsOverview());
+      // 總覽上的狀態列，以及「需要注意」與「未儲存」提示裡的按鈕
       $('settingsOverview')?.addEventListener('click', event => {
         const go = event.target.closest?.('[data-go-panel]');
         if (go) activateSettingsPanel(go.dataset.goPanel);
@@ -226,11 +241,18 @@
       Object.entries(overview.tiles).forEach(([panelName, tile]) => {
         const summary = document.querySelector(`[data-summary-for="${panelName}"]`);
         const status = document.querySelector(`[data-status-for="${panelName}"]`);
+        const dot = document.querySelector(`[data-dot-for="${panelName}"]`);
         if (summary) summary.textContent = tile.summary;
         if (status) {
           status.hidden = !tile.status;
           status.dataset.kind = tile.status?.[0] || '';
           status.textContent = tile.status?.[1] || '';
+        }
+        // 側欄的點：顏色之外，用隱藏文字把狀態念給輔助科技
+        if (dot) {
+          dot.dataset.kind = tile.status?.[0] || '';
+          const label = dot.querySelector('.visually-hidden');
+          if (label) label.textContent = tile.status ? `，狀態：${tile.status[1]}` : '';
         }
       });
 
@@ -302,6 +324,10 @@
     function renderSettingsSaveState() {
       const dirty = [...settingsDirtyPanels];
       if ($('saveState')) $('saveState').textContent = dirty.length ? '有未儲存的變更' : '';
+      // 側欄上有未儲存變更的分類旁標「未儲存」
+      document.querySelectorAll('[data-unsaved-for]').forEach(mark => {
+        mark.hidden = !settingsDirtyPanels.has(mark.dataset.unsavedFor);
+      });
       const notice = $('overviewUnsaved');
       if (!notice) return;
       notice.hidden = !dirty.length;
@@ -348,7 +374,8 @@
     function searchableText(el) {
       if (!el) return '';
       const clone = el.cloneNode(true);
-      clone.querySelectorAll('.feature-badge, .hint, small, .tile-meta').forEach(node => node.remove());
+      // data-search-skip：側欄的狀態點文字與「未儲存」標記，不算進分類名稱
+      clone.querySelectorAll('.feature-badge, .hint, small, [data-search-skip]').forEach(node => node.remove());
       return clone.textContent.replace(/\s+/g, ' ').trim();
     }
 
@@ -432,10 +459,18 @@
       setSettingsSearchOpen(true);
     }
 
+    // 目標收在關著的 <details> 裡時，先把外層全部打開，才捲得到、聚焦得到
+    function openAncestorDetails(el) {
+      for (let node = el?.parentElement; node; node = node.parentElement) {
+        if (node.tagName === 'DETAILS' && !node.open) node.open = true;
+      }
+    }
+
     function jumpToSettingsSearchResult(entry) {
       if (!entry) return false;
       activateSettingsPanel(entry.panel);
-      const block = entry.target.closest('tr, .provider-card, .field, .info-block, .panel-head') || entry.target;
+      openAncestorDetails(entry.target);
+      const block = entry.target.closest('tr, .provider-row, .provider-card, .field, .info-block, .panel-head') || entry.target;
       block.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
       const control = entry.target.htmlFor ? $(entry.target.htmlFor) : null;
       control?.focus({ preventScroll: true });
@@ -551,6 +586,7 @@
       clearSettingsDirty,
       initSettingsDirtyTracking,
       searchableText,
+      openAncestorDetails,
       searchSettings,
       jumpToSettingsSearchResult,
       initSettingsSearch,

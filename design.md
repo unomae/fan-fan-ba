@@ -26,11 +26,11 @@ popup、設定頁與歡迎頁（2026-11-18 起）改用 `ui-tokens.css`（三頁
 | 主按鈕 | `--accent-solid`（lime 9）底配 `--accent-on-solid`（lime 12）字；lime 9 很亮，不能配白字 |
 | 深色模式 | 只在 `ui-tokens.css` 換成 Radix dark 色值，頁面不另寫暗色規則 |
 | 線條 | `var(--hairline)`，1px（KAKA 2026-10-23 選回上一版的視覺，不用 0.5px） |
-| 視覺氛圍 | 保留上一版：頁面淡黃／淡綠光暈背景（`--page-bg`）、毛玻璃外框加陰影（`--shell-bg`、`--shadow-shell`）、模型大卡淡綠漸層、推薦供應商卡淡綠底、次要按鈕淡綠、狀態標籤膠囊形。色值全部換成 Radix token |
+| 視覺氛圍 | 保留上一版：頁面淡黃／淡綠光暈背景（`--page-bg`）、毛玻璃外框加陰影（`--shell-bg`、`--shadow-shell`）、推薦供應商列淡綠底、次要按鈕淡綠、狀態標籤膠囊形。設定頁側欄目前所在分類用淡綠底（`--accent-soft`＋`--accent-line`）。色值全部換成 Radix token |
 | 字級 | 設定頁四種：頁首 24、分類標題 22、內文 14、輔助 12；popup 三種：14、13、12。最小 12px |
-| 圓角 | 外框 16、總覽卡片 14、提醒列 10、欄位／按鈕／一般卡片 8、膠囊標籤 999 |
-| 陰影 | 外框、logo、卡片 hover 用 token 陰影；深色模式只留外框陰影。不加左側色條 |
-| 動畫 | 卡片 hover 上浮 1px（250ms ease-out）、按鈕按下縮放、popup logo 綠黃光暈（`prefers-reduced-motion` 時關閉）、搜尋跳轉高亮。狀態燈脈衝已拿掉 |
+| 圓角 | 外框 16、提醒列與總覽狀態列外框 10、欄位／按鈕／側欄項目／一般卡片 8、膠囊標籤 999（2026-12-02 起設定頁不再有總覽卡片） |
+| 陰影 | 外框、logo 用 token 陰影；深色模式只留外框陰影。不加左側色條 |
+| 動畫 | 按鈕按下縮放、popup logo 綠黃光暈（`prefers-reduced-motion` 時關閉）、搜尋跳轉高亮。設定頁的卡片 hover 上浮隨總覽卡片一起拿掉（2026-12-02），列表項目 hover 只換底色。狀態燈脈衝已拿掉 |
 | 文案 | 不用「·」「・」當分隔，改用逗號、頓號或排版。不放重複標題的說明句、裝飾性標籤（eyebrow、panel-badge）；限制條件（最多 20 個）寫在欄位標籤的 `.hint` |
 | 提醒 | 只在功能會壞掉時出現（例：選的模型缺金鑰），放在使用者要處理的位置，附一個直達按鈕 |
 
@@ -424,24 +424,36 @@ width: 6px; height: 6px; border-radius: 50%;
 
 ### 設定頁（options）
 
+2026-12-02 起改成「左側常駐分類清單＋右側內容」，取代 2026-10-23 的卡片總覽（總覽卡片 → 點進詳細頁 → 返回總覽）。
+
 ```
 body（--page 底色）
-├── .app-header（icon + 標題 ＋ 搜尋框 Ctrl/⌘K）
-└── .settings-shell（--surface 底、圓角 12px、細線外框）
-    ├── nav.settings-overview（總覽，預設顯示）
+├── .app-header（icon + 標題 ＋ 搜尋框 Ctrl/⌘K，搜尋框留在頁首）
+└── .settings-shell（毛玻璃外框、圓角 16px；寬螢幕兩欄 grid：側欄約 212px＋內容）
+    ├── nav.settings-sidebar（側欄，寬螢幕常駐、sticky）
+    │   ├── button.settings-home「總覽」（不帶 data-panel）
+    │   └── 9 顆 .settings-tab[data-panel]（狀態點 [data-dot-for]＋分類名稱＋新功能標籤＋「未儲存」[data-unsaved-for]）
+    ├── .settings-overview#settingsOverview（右側總覽，預設顯示）
     │   ├── .overview-unsaved（有未儲存的變更時出現）
     │   ├── .overview-attention（只放「功能會壞掉」的提醒，例如預設模型缺金鑰）
-    │   └── .overview-grid（9 張 .settings-tab.tile；模型卡 .is-large 佔 2×2）
-    └── .settings-main（詳細頁，點卡片或網址 #分類 進入）
-        ├── .settings-crumb（只有「← 返回總覽」；分類名稱由面板標題表達）
-        ├── .settings-panel（一次只顯示一個；h2 與總覽卡片名稱相同；欄位說明最多一行 .field-note，細節收進 details.more-info）
+    │   ├── .overview-rows（9 列狀態摘要：分類名稱、一句摘要、狀態標籤；整列是 [data-go-panel] 按鈕；模型列下方列各家金鑰）
+    │   └── .overview-foot（快捷鍵、使用說明與隱私權政策連結）
+    └── .settings-main#settingsDetail（詳細頁，點側欄、總覽列或網址 #分類 進入）
+        ├── .settings-crumb（「← 返回總覽」，只在窄螢幕出現）
+        ├── .settings-panel（一次只顯示一個；h2 與側欄名稱相同；欄位說明最多一行 .field-note，細節收進 details.more-info）
         └── .settings-actions（sticky 底部儲存列；不經儲存鈕的分類只留狀態訊息）
 ```
 
-- 金鑰欄位標籤旁的 `.key-state` 依目前選的模型顯示「使用中／缺 Key／已填／未填」，不再寫死「必填／選填」。
+- 窄螢幕（≤ 860px）：全程不顯示側欄。總覽頁＝提醒列＋九列狀態摘要（撐滿寬度，含模型列下的各家金鑰）＋快捷鍵與連結；進詳細頁（`.settings-shell.is-detail`）顯示「← 返回總覽」。`.settings-tab` 仍留在 DOM，搜尋、分類名稱與程式化點擊照舊。同一套 DOM，只靠 CSS 切換。
+- 從詳細頁回總覽時，焦點回到剛才那個分類：側欄那顆看得到（有版面框）就回側欄，否則回總覽上同一分類的狀態列；JS 不寫死寬度。
+- 總覽狀態列也帶新功能標籤（同一個 `data-badge-for`）與 `data-feature-item`，點列即標成已看過，側欄的標籤一起消失。
+- 側欄的 `aria-current` 一次只在一顆上（「總覽」或目前分類）；目前所在分類用淡綠底，不加左側色條。
+- 狀態點與狀態列一律讀**已儲存**的值，不讀表單；狀態色：綠＝已設定、黃＝要處理、灰＝未設定或未啟用；沒有狀態的分類不畫點。點裡有隱藏文字給輔助科技，不只靠顏色。
+- 側欄沿用 `.settings-tab[data-panel]`：搜尋、新功能標籤、測試與 e2e 都靠這個標記找分類，改名要一起改。點裡的文字與「未儲存」帶 `data-search-skip`，不算進分類名稱。
+- 很長的設定預設收合：「各功能使用的模型」收進 `details`，summary 寫已儲存的摘要（全部跟隨或點名另外指定的功能，有指定時自動展開）；「進階：自訂端點」已存過網址時展開。收合一律用 `details`，不用 `hidden`，搜尋才找得到裡面的欄位；搜尋跳轉會先打開外層 `details`。
+- 模型與金鑰的供應商一列一家：名稱＋狀態標籤｜金鑰欄位｜取得金鑰連結；640px 以下欄位換到第二行。
+- 金鑰欄位旁的 `.key-state` 依目前選的模型顯示「使用中／缺 Key／已填／未填」，不再寫死「必填／選填」。
 - 功能與快捷鍵介紹放歡迎頁（`welcome.html` 的「小技巧」），設定頁只放要做選擇的東西。
-- 卡片的摘要與狀態一律讀**已儲存**的值，不讀表單；狀態色：綠＝已設定、黃＝要處理、灰＝未設定或未啟用。
-- 卡片沿用 `.settings-tab[data-panel]`：搜尋、新功能標籤、測試與 e2e 都靠這個標記找分類，改名要一起改。
 
 ### 其他全頁面（welcome 等）
 

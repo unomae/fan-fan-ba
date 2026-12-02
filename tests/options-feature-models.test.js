@@ -167,6 +167,51 @@ describe('設定頁：各功能使用的模型', () => {
   });
 });
 
+describe('設定頁：各功能使用的模型預設收合', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    global.fetch = jest.fn();
+  });
+
+  const details = () => $('featureModelsDetails');
+  const summaryText = () => $('featureModelsSummary').textContent;
+  const rowCount = () => document.querySelectorAll('select[data-feature-model]').length;
+
+  it('全部跟隨預設模型：收合，摘要寫實際的功能數', async () => {
+    await loadOptions();
+    expect(rowCount()).toBeGreaterThan(2);
+    expect(details().open).toBe(false);
+    expect(summaryText()).toBe(`${rowCount()} 個功能都跟隨預設模型`);
+    // 表格仍在 details 裡，沒有用 hidden 藏起來
+    expect(details().querySelector('table.feature-models')).not.toBeNull();
+    expect(details().hidden).toBe(false);
+  });
+
+  it('有另外指定：展開，摘要點名已儲存的功能；表單上還沒存的選擇不算', async () => {
+    await loadOptions({
+      sync: { model: GROQ, dictionaryModel: GEMINI, pageTranslationModel: 'builtin:translator' },
+      local: { actionList: [{ id: 'explain', builtin: true, model: GROQ }] }
+    });
+    expect(details().open).toBe(true);
+    expect(summaryText()).toBe('3 個功能另外指定：字典、解釋、全文翻譯');
+
+    choose('featureModel-optimize', OPENROUTER);
+    expect(summaryText()).toBe('3 個功能另外指定：字典、解釋、全文翻譯');
+  });
+
+  it('搜尋「字典」找得到；跳過去時 details 已打開', async () => {
+    const opts = await loadOptions();
+    expect(details().open).toBe(false);
+    const entry = opts.searchSettings('字典').find(item => item.target === document.querySelector('label[for="dictionaryModel"]'));
+    expect(entry).toBeTruthy();
+    expect(opts.searchSettings('全文翻譯').map(item => item.target))
+      .toContain(document.querySelector('label[for="pageTranslationModel"]'));
+    opts.jumpToSettingsSearchResult(entry);
+    expect(details().open).toBe(true);
+    expect(document.activeElement).toBe($('dictionaryModel'));
+  });
+});
+
 describe('設定頁：動作清單被別處改動時不拿舊資料蓋回去', () => {
   const BUILTINS = [{ id: 'translate', builtin: true }, { id: 'explain', builtin: true }, { id: 'optimize', builtin: true }];
   let originalConfirm;

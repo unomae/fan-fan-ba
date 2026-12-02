@@ -141,6 +141,8 @@ function updateFeatureModelHints() {
     const go = Dom.ffbEl('button', { type: 'button' }, '前往填寫');
     go.addEventListener('click', () => {
       const target = $(gap.focusId);
+      // 自訂端點的欄位收在「進階」裡，先打開才聚焦得到
+      ctx.navigation.openAncestorDetails(target);
       target?.scrollIntoView?.({ block: 'center' });
       target?.focus();
     });
@@ -151,6 +153,42 @@ function updateFeatureModelHints() {
     select.setAttribute('aria-describedby', hintId);
   });
   renderProviderKeyStates();
+  renderFeatureModelsSummary();
+}
+
+// 「各功能使用的模型」收合列的摘要：讀各列的已儲存值（data-saved-model），不讀表單上還沒存的選擇。
+// 動作列的 data-saved-model 由 action-editor 寫；字典與全文翻譯由 loadSettings 與儲存成功時寫
+let lastFeatureModelsSummary = '';
+
+function featureModelRowName(select) {
+  const label = document.querySelector(`label[for="${select.id}"]`);
+  // 「字典（20 字以內的翻譯）」只取功能名稱
+  return String(label?.textContent || select.id).replace(/（[^）]*）/g, '').trim();
+}
+
+function renderFeatureModelsSummary() {
+  const summary = $('featureModelsSummary');
+  const details = $('featureModelsDetails');
+  if (!summary || !details) return;
+  const selects = [...document.querySelectorAll('select[data-feature-model]')];
+  const overridden = selects.filter(select => {
+    const saved = select.dataset.savedModel || '';
+    return saved && saved !== 'default';
+  });
+  const text = overridden.length
+    ? `${overridden.length} 個功能另外指定：${overridden.map(featureModelRowName).join('、')}`
+    : `${selects.length} 個功能都跟隨預設模型`;
+  summary.textContent = text;
+  // 已存的指定有變動時才自動展開；使用者自己收起後，重畫同一份摘要不再打開
+  if (overridden.length && text !== lastFeatureModelsSummary) details.open = true;
+  lastFeatureModelsSummary = text;
+}
+
+function markSavedFeatureModels() {
+  ['dictionaryModel', 'pageTranslationModel'].forEach(id => {
+    const select = $(id);
+    if (select) select.dataset.savedModel = select.value || '';
+  });
 }
 
 function getProvidersInUse() {
@@ -179,6 +217,10 @@ function renderProviderKeyStates() {
 function initFeatureModelHints() {
   document.addEventListener('change', event => {
     if (event.target?.matches?.('#model, select[data-feature-model]')) updateFeatureModelHints();
+    // 預設模型改選自訂端點時，打開下方的進階區塊讓使用者填網址
+    if (event.target?.id === 'model' && ModelRegistry.getProvider(event.target.value) === 'custom' && $('customEndpointCard')) {
+      $('customEndpointCard').open = true;
+    }
   });
   ['apiKey', 'groqApiKey', 'openrouterApiKey', 'customApiKey', 'customApiBase', 'customModelName'].forEach(id => {
     $(id)?.addEventListener('input', updateFeatureModelHints);
@@ -204,6 +246,9 @@ async function loadSettings() {
   setModelSelectValue($('model'), currentModel);
   if ($('pageTranslationModel')) setModelSelectValue($('pageTranslationModel'), pageTranslationModel ? ModelRegistry.normalizeModel(pageTranslationModel) : '');
   if ($('dictionaryModel')) setModelSelectValue($('dictionaryModel'), dictionaryModel || '');
+  markSavedFeatureModels();
+  // 已填過自訂端點網址時，進階區塊預設展開
+  if (customApiBase && $('customEndpointCard')) $('customEndpointCard').open = true;
   if (model && currentModel !== model) chrome.storage.sync.set({ model: currentModel });
   if ($('targetLanguage')) $('targetLanguage').value = ModelRegistry.normalizeLanguage(targetLanguage, 'zh-TW');
   if ($('explanationLanguage')) $('explanationLanguage').value = ModelRegistry.normalizeExplanationLanguage(explanationLanguage, 'target');
@@ -421,12 +466,15 @@ $('btnSave').addEventListener('click', async () => {
     chrome.storage.sync.set({ model, pageTranslationModel, dictionaryModel, targetLanguage, explanationLanguage, ttsLanguageMode, vocabularyHighlightMode, obsidianVault, obsidianDefaultFolder, ...custom.settings }),
     Storage.setSecrets({ apiKey, groqApiKey, openrouterApiKey, customApiKey, ttsApiKey })
   ]);
+  markSavedFeatureModels();
   try {
     await ctx.actions.saveFeatureActionModels();
   } catch (error) {
+    renderFeatureModelsSummary();
     showStatus('err', `各動作的模型沒有存成功：${error.message}`);
     return;
   }
+  renderFeatureModelsSummary();
   let glossaryConflict = false;
   if (glossaryDraft && ctx.glossary.isGlossaryDraftChanged(glossaryDraft.glossary)) {
     try {

@@ -56,8 +56,9 @@ const resultItems = () => [...document.querySelectorAll('#settingsSearchResults 
 const resultTexts = () => resultItems().map(item => item.querySelector('span').textContent);
 const panel = name => document.querySelector(`.settings-panel[data-panel-content="${name}"]`);
 const tab = name => document.querySelector(`.settings-tab[data-panel="${name}"]`);
-const visibleBadgeIds = () => [...document.querySelectorAll('.feature-badge[data-badge-for]:not([hidden])')]
-  .map(badge => badge.dataset.badgeFor).sort();
+// 同一個標籤可能同時出現在側欄與總覽狀態列（2026-12-02 起），這裡比對的是「哪些標籤還沒看過」，所以去重
+const visibleBadgeIds = () => [...new Set([...document.querySelectorAll('.feature-badge[data-badge-for]:not([hidden])')]
+  .map(badge => badge.dataset.badgeFor))].sort();
 const badge = id => document.querySelector(`.feature-badge[data-badge-for="${id}"]`);
 const actionRow = id => document.querySelector(`#actionList .action-row[data-id="${id}"]`);
 
@@ -217,6 +218,24 @@ describe('新功能標籤', () => {
     expect(badge('panel-actions').hidden).toBe(true);
     expect(store.seenFeatureBadges).toEqual(['panel-actions']);
     expect(tab('actions').classList.contains('has-unseen')).toBe(true);
+  });
+
+  it('總覽列帶新功能標籤，點列後標成已看過（側欄那顆也一起消失）；分類名稱不受影響', async () => {
+    await loadOptions();
+    const rowBadge = id => document.querySelector(`.overview-row .feature-badge[data-badge-for="${id}"]`);
+    const sideBadge = id => document.querySelector(`.settings-tab .feature-badge[data-badge-for="${id}"]`);
+    for (const id of ['panel-actions', 'panel-glossary', 'panel-compare']) {
+      expect(rowBadge(id).hidden).toBe(false);
+      expect(rowBadge(id).textContent).toBe('新增');
+    }
+    document.querySelector('.overview-row[data-go-panel="glossary"]').click();
+    await flush();
+    expect(panel('glossary').hidden).toBe(false);
+    expect(store.seenFeatureBadges).toEqual(['panel-glossary']);
+    expect(rowBadge('panel-glossary').hidden).toBe(true);
+    expect(sideBadge('panel-glossary').hidden).toBe(true);
+    expect(rowBadge('panel-compare').hidden).toBe(false);
+    expect(options.settingsPanelTitle('glossary')).toBe('術語表');
   });
 
   it('點了動作列裡任何地方，該列標籤才消失；其他列不受影響', async () => {
