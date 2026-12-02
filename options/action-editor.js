@@ -171,6 +171,18 @@
         enabled.checked = action.enabled;
         enabled.addEventListener('change', () => setActionEnabled(action.id, enabled.checked));
 
+        // 「放在工具列」開關：寫的是 pinned；停用中的動作仍可切換，但不會出現在工具列
+        const pinInput = Dom.ffbEl('input', {
+          type: 'checkbox', class: 'action-pin-input', 'aria-label': `放在工具列：${action.name}`
+        });
+        pinInput.checked = Boolean(action.pinned);
+        pinInput.addEventListener('change', () => setActionPinned(action.id, pinInput.checked));
+        const pin = Dom.ffbEl('label', { class: 'action-pin', title: '選字後的工具列會顯示這個動作' }, [
+          pinInput,
+          Dom.ffbEl('span', { 'aria-hidden': 'true' }, '工具列')
+        ]);
+        const pinNote = !action.enabled && Dom.ffbEl('span', { class: 'action-pin-note' }, '停用中，不會出現在工具列');
+
         const buttons = action.builtin
           ? [Dom.ffbEl('button', { class: 'btn-test', type: 'button', dataset: { act: 'template' } }, '以此為範本')]
           : [
@@ -200,9 +212,10 @@
             }, '內建'),
             badgeKind && ctx.navigation.buildFeatureBadge(badgeId, badgeKind)
           ]),
-          up, down, ...buttons
+          pin, pinNote, up, down, ...buttons
         ]);
       }));
+      renderPinnedCount();
       renderFeatureActionModelRows();
       ctx.navigation.applyFeatureBadges();
     }
@@ -247,6 +260,45 @@
     function setActionEnabled(id, enabled) {
       const list = actionListState.map(action => (action.id === id ? { ...action, enabled } : action));
       return persistActionList(list, enabled ? '✓ 已啟用' : '✓ 已停用');
+    }
+
+    // 工具列實際會顯示的動作數：只算「釘選且啟用」的，判準與 content/toolbar.js 的 getPinnedToolbarActions 一致
+    function countToolbarPinned(list) {
+      return list.filter(action => action.enabled && action.pinned).length;
+    }
+
+    function renderPinnedCount() {
+      const el = $('actionPinnedCount');
+      if (el) el.textContent = `工具列 ${countToolbarPinned(actionListState)}／${CustomActions.MAX_PINNED_ACTIONS}`;
+    }
+
+    function setActionPinNotice(message) {
+      const el = $('actionPinNotice');
+      if (el) el.textContent = message;
+    }
+
+    // 重畫清單後把焦點放回同一個動作的「放在工具列」開關，鍵盤可以連續操作
+    function focusPinInput(id) {
+      const row = [...($('actionList')?.querySelectorAll('.action-row') || [])].find(item => item.dataset.id === id);
+      row?.querySelector('.action-pin-input')?.focus();
+    }
+
+    // 切換「放在工具列」：啟用中的動作已滿上限時擋下、不寫入，開關彈回未選
+    async function setActionPinned(id, pinned) {
+      const target = actionListState.find(action => action.id === id);
+      if (!target) return false;
+      const max = CustomActions.MAX_PINNED_ACTIONS;
+      if (pinned && !target.pinned && target.enabled && countToolbarPinned(actionListState) >= max) {
+        setActionPinNotice(`工具列最多放 ${max} 個動作，請先取消一個`);
+        renderActionList();
+        focusPinInput(id);
+        return false;
+      }
+      setActionPinNotice('');
+      const list = actionListState.map(action => (action.id === id ? { ...action, pinned } : action));
+      const saved = await persistActionList(list, pinned ? '✓ 已放上工具列' : '✓ 已從工具列移除');
+      focusPinInput(id);
+      return saved;
     }
 
     function generateCustomActionId() {
@@ -515,6 +567,7 @@
       replaceActionListState,
       moveAction,
       setActionEnabled,
+      setActionPinned,
       openActionEditor,
       saveActionFromEditor,
       deleteActionFromEditor,

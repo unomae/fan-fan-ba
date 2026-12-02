@@ -322,6 +322,118 @@ describe('設定頁：自訂動作清單', () => {
   });
 });
 
+// 「放在工具列」開關：對應網頁「⋯」選單原本的釘選行為（寫回 storage、啟用中最多 4 個、超過不寫入並提示）
+describe('設定頁：放在工具列', () => {
+  const customA = {
+    id: 'custom-a', name: '動作甲', icon: 'pen', builtin: false, enabled: true, pinned: false, order: 4,
+    model: 'default', systemPrompt: '', userPrompt: '{{selection}}',
+    fields: [{ key: 'result', label: '結果', description: '' }], layout: 'fields', saveTo: 'none'
+  };
+  const pinInput = name => row(name).querySelector('.action-pin-input');
+  const stored = id => store.actionList.find(action => action.id === id);
+  async function togglePin(name, checked) {
+    const input = pinInput(name);
+    input.checked = checked;
+    input.dispatchEvent(new Event('change'));
+    await flush(); await flush();
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    global.fetch = jest.fn();
+  });
+
+  it('開關反映 pinned 並寫回 storage，其他欄位與順序不變', async () => {
+    await loadOptions({ actionList: [customA] });
+    expect(['翻譯', '解釋', '優化', '長難句分析', '動作甲'].map(name => pinInput(name).checked))
+      .toEqual([true, true, true, false, false]);
+    expect(pinInput('動作甲').getAttribute('aria-label')).toBe('放在工具列：動作甲');
+
+    await togglePin('動作甲', true);
+    expect(stored('custom-a')).toEqual({ ...customA, pinned: true });
+    expect(store.actionList.map(action => [action.id, action.order]))
+      .toEqual([['translate', 0], ['explain', 1], ['optimize', 2], ['analyze', 3], ['custom-a', 4]]);
+    expect(listNames()).toEqual(['翻譯', '解釋', '優化', '長難句分析', '動作甲']);
+    expect(pinInput('動作甲').checked).toBe(true);
+    expect(document.activeElement).toBe(pinInput('動作甲')); // 重畫後焦點留在同一個開關
+
+    await togglePin('動作甲', false);
+    expect(stored('custom-a')).toEqual(customA);
+  });
+
+  it('第 5 個被擋下：不寫入、開關彈回、顯示說明', async () => {
+    await loadOptions({ actionList: [{ ...customA, pinned: true }] });
+    expect($('actionPinnedCount').textContent).toBe('工具列 4／4');
+    expect($('actionPinNotice').getAttribute('role')).toBe('status');
+    expect($('actionPinNotice').textContent).toBe('');
+
+    const before = JSON.stringify(store.actionList);
+    chrome.storage.local.set.mockClear();
+    await togglePin('長難句分析', true);
+    expect(chrome.storage.local.set).not.toHaveBeenCalled();
+    expect(JSON.stringify(store.actionList)).toBe(before);
+    expect(pinInput('長難句分析').checked).toBe(false);
+    expect($('actionPinNotice').textContent).toBe('工具列最多放 4 個動作，請先取消一個');
+    expect($('actionPinnedCount').textContent).toBe('工具列 4／4');
+
+    // 取消一個後就能放上去，提示也清掉
+    await togglePin('翻譯', false);
+    await togglePin('長難句分析', true);
+    expect(stored('analyze').pinned).toBe(true);
+    expect($('actionPinNotice').textContent).toBe('');
+  });
+
+  it('停用的動作不占名額，仍可切換並保留 pinned，旁邊註明不會出現在工具列', async () => {
+    await loadOptions({ actionList: [{ id: 'explain', builtin: true, enabled: false }, { ...customA, pinned: true }] });
+    // 翻譯、優化、動作甲＝3；解釋雖然釘選但停用，不算
+    expect($('actionPinnedCount').textContent).toBe('工具列 3／4');
+    expect(pinInput('解釋').checked).toBe(true);
+    expect(row('解釋').querySelector('.action-pin-note').textContent).toBe('停用中，不會出現在工具列');
+    expect(row('翻譯').querySelector('.action-pin-note')).toBeNull();
+
+    await togglePin('長難句分析', true);
+    expect(stored('analyze').pinned).toBe(true);
+    expect($('actionPinnedCount').textContent).toBe('工具列 4／4');
+
+    // 已滿 4 個，停用中的動作照樣能取消、再放回，而且不顯示上限提示
+    await togglePin('解釋', false);
+    expect(stored('explain')).toEqual(expect.objectContaining({ pinned: false, enabled: false }));
+    await togglePin('解釋', true);
+    expect(stored('explain')).toEqual(expect.objectContaining({ pinned: true, enabled: false }));
+    expect($('actionPinNotice').textContent).toBe('');
+    expect($('actionPinnedCount').textContent).toBe('工具列 4／4');
+  });
+
+  it('「工具列 N／4」隨切換與啟用狀態更新', async () => {
+    await loadOptions();
+    expect($('actionPinnedCount').textContent).toBe('工具列 3／4');
+    await togglePin('長難句分析', true);
+    expect($('actionPinnedCount').textContent).toBe('工具列 4／4');
+    await togglePin('優化', false);
+    expect($('actionPinnedCount').textContent).toBe('工具列 3／4');
+
+    const enabled = row('翻譯').querySelector('input[type="checkbox"]');
+    enabled.checked = false;
+    enabled.dispatchEvent(new Event('change'));
+    await flush(); await flush();
+    expect($('actionPinnedCount').textContent).toBe('工具列 2／4');
+  });
+
+  it('內建動作也能切換，只改 pinned', async () => {
+    await loadOptions();
+    await togglePin('翻譯', false);
+    expect(stored('translate')).toEqual({ id: 'translate', builtin: true, enabled: true, pinned: false, order: 0, model: 'default' });
+    expect(store.actionList.filter(action => action.id !== 'translate').map(action => [action.id, action.pinned]))
+      .toEqual([['explain', true], ['optimize', true], ['analyze', false]]);
+    expect(pinInput('翻譯').checked).toBe(false);
+    expect($('actionListStatus').textContent).toContain('已從工具列移除');
+
+    await togglePin('翻譯', true);
+    expect(stored('translate').pinned).toBe(true);
+    expect($('actionListStatus').textContent).toContain('已放上工具列');
+  });
+});
+
 describe('設定頁：預覽', () => {
   beforeEach(() => {
     jest.clearAllMocks();
