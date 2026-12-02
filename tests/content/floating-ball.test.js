@@ -272,6 +272,39 @@ describe('floating library panel', () => {
     Object.defineProperty(window, 'innerHeight', { value: innerHeight, configurable: true });
   });
 
+  it('矮視窗時卡片被 CSS 封頂截短，清單上限仍依完整內容高度算（600 高 → 262px，不會停在 360）', async () => {
+    mountLibrary({ 'en:due': DUE });
+    const innerHeight = window.innerHeight;
+    Object.defineProperty(window, 'innerHeight', { value: 600, configurable: true });
+    // jsdom 沒有 layout：餵入真瀏覽器 1280x600、24 筆時量到的數字。
+    // 完整卡片 682px（清單 360＋其他 322），被 max-height: calc(100vh − 16px) 截成 584；
+    // body 上下合計 24px 的外框不在 body 內，所以 body 完整 658、可見 560。
+    const proto = window.HTMLElement.prototype;
+    // clientHeight／scrollHeight 在 Element.prototype、offsetHeight 在 HTMLElement.prototype：沿原型鏈找原 getter
+    const findDesc = k => { for (let p = proto; p; p = Object.getPrototypeOf(p)) { const d = Object.getOwnPropertyDescriptor(p, k); if (d) return d; } return null; };
+    const saved = ['offsetHeight', 'clientHeight', 'scrollHeight'].map(k => [k, findDesc(k), Object.getOwnPropertyDescriptor(proto, k)]);
+    const fake = (el, k) => {
+      if (el.id === 'gemini-result-card') return { offsetHeight: 584 }[k];
+      if (el.classList.contains('g-rc-body')) return { clientHeight: 560, scrollHeight: 658 }[k];
+      if (el.classList.contains('g-vocab-panel-list')) return { offsetHeight: 360, scrollHeight: 600 }[k];
+      return undefined;
+    };
+    saved.forEach(([k, d]) => Object.defineProperty(proto, k, {
+      configurable: true, get() { const v = fake(this, k); return v === undefined ? d.get.call(this) : v; }
+    }));
+    try {
+      clickLibrary();
+      await settleLibrary();
+      document.querySelector('[data-library-action="vocabulary"]').click();
+      const list = document.querySelector('.g-floating-tabpanel .g-vocab-panel-list');
+      expect(list.style.getPropertyValue('max-height')).toBe('262px'); // 600 − 16 − (682 − 360)
+    } finally {
+      // 原本就是 HTMLElement.prototype 自己的屬性就放回去，否則刪掉這裡加的、回到原型鏈上的那個
+      saved.forEach(([k, , own]) => (own ? Object.defineProperty(proto, k, own) : delete proto[k]));
+      Object.defineProperty(window, 'innerHeight', { value: innerHeight, configurable: true });
+    }
+  });
+
   it('進收藏面板時卡片掛 g-rc-library，從最近查詢還原成一般結果後拿掉，不殘留到一般結果卡', async () => {
     const setup = mountLibrary({ 'en:later': LATER });
     setup.localStore.queryHistory = [{ action: 'explain', text: 'tide pool', result: '潮池', ts: 1 }];

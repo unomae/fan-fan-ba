@@ -919,7 +919,12 @@ function applyFloatingLibraryFit() {
   const list = resultCard.querySelector('.g-floating-tabpanel .g-vocab-panel-list');
   const listH = list?.offsetHeight || 0;
   if (list && cardH && listH) {
-    const other = cardH - listH;
+    // 卡片有 CSS 封頂（100vh − 16px），矮視窗時 offsetHeight 是被截掉後的高度，
+    // 直接拿來減會低估「清單以外的部分」，清單縮不夠、多的變成 body 內捲動（600px 高時最後一筆跑出面板）。
+    // 改用 body 的完整內容高度（scrollHeight）換算卡片原本該有多高；同一次排版內讀，不多觸發 layout。
+    const body = resultCard.querySelector(':scope > .g-rc-body');
+    const fullCardH = body ? cardH - body.clientHeight + body.scrollHeight : cardH;
+    const other = fullCardH - listH;
     const target = Math.round(Math.max(FLOATING_LIBRARY_LIST_MIN,
       Math.min(FLOATING_LIBRARY_LIST_MAX, window.innerHeight - 16 - other)));
     const current = Number.parseFloat(list.style.getPropertyValue('max-height')) || FLOATING_LIBRARY_LIST_MAX;
