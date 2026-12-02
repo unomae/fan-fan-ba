@@ -88,6 +88,37 @@
       color: var(--text-muted);
     }
 
+    /* ── 完成進度 ── */
+    .progress {
+      margin: -16px 0 20px;
+    }
+
+    .progress-text {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .progress-track {
+      height: 6px;
+      border-radius: 999px;
+      background: var(--hover);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0;
+      border-radius: 999px;
+      background: var(--accent-solid);
+      transition: width 0.3s ease-out;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .progress-fill { transition: none; }
+    }
+
     /* ── 步驟 ── */
     .steps {
       display: flex;
@@ -125,6 +156,90 @@
       justify-content: center;
       flex-shrink: 0;
       margin-top: 1px;
+    }
+
+    /* 內容區用兩欄 grid：第一列是「標題（左）＋動作鈕（右）」，
+       其餘內文、供應商清單、前置說明、示意圖都跨兩欄用滿全寬，不被按鈕擠窄 */
+    .step-content {
+      flex: 1 1 0;
+      min-width: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      column-gap: 12px;
+    }
+
+    .step-content > * { grid-column: 1 / -1; }
+    .step-content > h3 { grid-column: 1; }
+
+    /* 動作鈕在 DOM 裡排在內文之後（鍵盤順序：先讀完內文才到按鈕），視覺上放回標題列右側 */
+    .step-content > .step-action {
+      grid-column: 2;
+      grid-row: 1;
+      align-self: start;
+    }
+
+    .btn-step {
+      padding: 6px 12px;
+      font-size: 12.5px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    @media (max-width: 480px) {
+      /* 窄螢幕：單欄，按鈕換到內文下方 */
+      .step-content { grid-template-columns: minmax(0, 1fr); }
+      .step-content > .step-action {
+        grid-column: 1;
+        grid-row: auto;
+        margin-top: 10px;
+      }
+    }
+
+    /* ── 步驟 2 示意圖（純裝飾，aria-hidden） ── */
+    .demo {
+      margin-top: 9px;
+      padding: 34px 12px 10px;
+      border-radius: 8px;
+      border: var(--hairline) dashed var(--line-strong);
+      background: var(--field);
+    }
+
+    /* 要壓過 .step-content p 的灰字設定，所以用兩層 class */
+    .demo .demo-line {
+      font-size: 13px;
+      color: var(--text);
+      line-height: 1.6;
+    }
+
+    .demo-selected {
+      position: relative;
+      padding: 1px 2px;
+      border-radius: 3px;
+      background: var(--accent-soft-hover);
+      color: var(--lime-12);
+    }
+
+    .demo-toolbar {
+      position: absolute;
+      left: 0;
+      bottom: calc(100% + 6px);
+      display: inline-flex;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 8px;
+      border: var(--hairline) solid var(--line-strong);
+      background: var(--shell-bg);
+      box-shadow: var(--shadow-brand);
+      white-space: nowrap;
+    }
+
+    .demo-toolbar span {
+      padding: 1px 8px;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      color: var(--lime-12);
+      font-size: 12px;
+      font-weight: 700;
     }
 
     .step-content h3 {
@@ -262,10 +377,16 @@
       text-decoration: none;
       font-weight: 600;
       margin-left: 2px;
+      white-space: nowrap;
     }
 
     .featured.api-item a { color: var(--lime-12); }
     .api-item a:hover { text-decoration: underline; }
+
+    /* 窄螢幕：說明文字放不下就整段掉到下一行，不把每一欄擠成窄條 */
+    @media (max-width: 480px) {
+      .api-item { flex-wrap: wrap; row-gap: 4px; }
+    }
 
     /* ── 按鈕區 ── */
     .btn-group {
@@ -331,6 +452,105 @@
       line-height: 1.7;
     }
     .tips strong { color: var(--text); }
+
+    /* ── 快捷鍵表 ── */
+    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+    .table-wrap {
+      overflow-x: auto;
+      margin-bottom: 4px;
+    }
+
+    .shortcut-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .shortcut-table th,
+    .shortcut-table td {
+      text-align: left;
+      padding: 6px 8px 6px 0;
+      border-bottom: var(--hairline) solid var(--line);
+      vertical-align: middle;
+    }
+
+    .shortcut-table thead th {
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    /* 功能名稱任何寬度都不得一字一行 */
+    .shortcut-table tbody th {
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+      word-break: keep-all;
+    }
+
+    .shortcut-unset { color: var(--text-muted); }
+
+    /* 窄版會把 td 改成 flex，會蓋過瀏覽器內建的 [hidden]{display:none}，所以這裡明寫 */
+    .shortcut-table [hidden] { display: none; }
+
+    /* 窄螢幕：每一列改成堆疊，功能名稱獨占一行，下面三組「標籤＋鍵」。
+       表頭列用 visually-hidden 收起（保留給讀屏），可見標籤由 td 的 data-label 提供 */
+    @media (max-width: 480px) {
+      .shortcut-table,
+      .shortcut-table tbody,
+      .shortcut-table tr,
+      .shortcut-table tbody th { display: block; }
+
+      .shortcut-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+      }
+
+      .shortcut-table tr {
+        padding: 6px 0;
+        border-bottom: var(--hairline) solid var(--line);
+      }
+
+      .shortcut-table tbody th,
+      .shortcut-table td {
+        border-bottom: 0;
+        padding: 2px 0;
+      }
+
+      .shortcut-table td {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .shortcut-table td::before {
+        content: attr(data-label);
+        color: var(--text-muted);
+        font-size: 12px;
+        white-space: nowrap;
+      }
+    }
+
+    .btn-link {
+      border: 0;
+      background: none;
+      padding: 2px 0;
+      margin-bottom: 8px;
+      color: var(--accent-text);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-link:hover { text-decoration: underline; }
+    .btn-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
     .tips kbd {
       font-family: inherit;
       font-weight: 700;
@@ -368,6 +588,15 @@
       <p class="subtitle">選取任意網頁文字，AI 立刻幫你翻譯、解釋、優化</p>
     </div>
 
+    <!-- 完成進度：N 由 welcome.js 的 computeStepStates() 算出，跟著 refreshSteps() 更新 -->
+    <div class="progress">
+      <p class="progress-text" id="progressText">檢查中…</p>
+      <div class="progress-track" id="progressBar" role="progressbar"
+           aria-label="新手設定進度" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0" aria-valuetext="檢查中">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+    </div>
+
     <!-- 3 步驟 -->
     <div class="steps">
 
@@ -375,7 +604,7 @@
         <div class="step-num">1</div>
         <div class="step-content">
           <h3>設定 API Key <span class="step-state" data-step-state>檢查中…</span></h3>
-          <p>點擊下方「前往設定」，至少設定一個 API Key 即可開始使用。</p>
+          <p>至少設定一個 API Key 就能開始使用，按「設定金鑰」會直接開到設定頁。</p>
           <div class="api-list">
             <div class="api-item featured">
               <div class="api-dot dot-groq"></div>
@@ -394,6 +623,9 @@
               <span><strong>OpenRouter</strong> — 多模型聚合，只有基本免費額度</span>
             </div>
           </div>
+          <div class="step-action">
+            <button type="button" class="btn-secondary btn-step" id="btnStepApikey" data-step-action="model">設定金鑰</button>
+          </div>
         </div>
       </div>
 
@@ -403,6 +635,10 @@
           <h3>選取網頁文字 <span class="step-state" data-step-state>檢查中…</span></h3>
           <p>在任意網頁<strong>滑鼠選取文字</strong>，旁邊會出現懸浮工具列。<br>
           點擊 <code>翻譯</code> <code>解釋</code> <code>優化</code> 即可觸發。</p>
+          <!-- 示意圖：選取幾個字後浮出的工具列。純裝飾，操作說明在上面的文字 -->
+          <div class="demo" aria-hidden="true">
+            <p class="demo-line">Learn <span class="demo-selected"><span class="demo-toolbar"><span>翻譯</span><span>解釋</span><span>優化</span></span>new words</span> while you read.</p>
+          </div>
         </div>
       </div>
 
@@ -418,6 +654,9 @@
             <a href="https://obsidian.md/plugins?id=obsidian-advanced-uri" target="_blank" rel="noopener">Advanced URI</a>
             插件</strong>，並在設定頁填 Vault 名稱。沒裝的話寶石鈕按下去不會寫進筆記。
             只用翻譯／解釋／優化不需要這個。</p>
+          <div class="step-action">
+            <button type="button" class="btn-secondary btn-step" id="btnStepObsidian" data-step-action="obsidian">設定 Obsidian</button>
+          </div>
         </div>
       </div>
 
@@ -426,8 +665,36 @@
     <!-- 小技巧：原本在設定頁「隱私與功能說明」，設定頁只留要做選擇的東西 -->
     <div class="tips">
       <h2>小技巧</h2>
+      <!-- 「目前綁定」欄由 welcome.js 用 chrome.commands.getAll() 填；讀不到時整欄維持隱藏 -->
+      <div class="table-wrap">
+        <table class="shortcut-table">
+          <caption class="visually-hidden">快捷鍵一覽</caption>
+          <thead>
+            <tr>
+              <th scope="col">功能</th>
+              <th scope="col" data-shortcut-current-col hidden>目前綁定</th>
+              <th scope="col">預設（Windows）</th>
+              <th scope="col">預設（Mac）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr data-shortcut-row="translate-selection">
+              <th scope="row">翻譯選取文字</th>
+              <td data-shortcut-current="translate-selection" data-label="目前綁定" hidden></td>
+              <td data-label="預設（Windows）"><kbd>Alt+S</kbd></td>
+              <td data-label="預設（Mac）"><kbd>⌃⇧S</kbd></td>
+            </tr>
+            <tr data-shortcut-row="toggle-page-translation">
+              <th scope="row">切換全文翻譯</th>
+              <td data-shortcut-current="toggle-page-translation" data-label="目前綁定" hidden></td>
+              <td data-label="預設（Windows）"><kbd>Alt+A</kbd></td>
+              <td data-label="預設（Mac）"><kbd>⌃⇧A</kbd></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <button type="button" class="btn-link" id="btnShortcuts">更改快捷鍵</button>
       <ul>
-        <li><strong>快捷鍵</strong>：翻譯選取文字 Windows <kbd>Alt+S</kbd>／Mac <kbd>⌃⇧S</kbd>；切換全文翻譯 Windows <kbd>Alt+A</kbd>／Mac <kbd>⌃⇧A</kbd>。按鍵可在擴充功能的快捷鍵頁面更改。</li>
         <li><strong>右鍵選單</strong>：也能翻譯選取文字或整頁。</li>
         <li><strong>字典卡</strong>：例句裡的查詢詞會加粗，英文單字旁標出 CEFR 難度（A1–C2）。</li>
         <li><strong>結果卡</strong>：底部「僅本次」可換一個模型重查；也能修改原文後重新查詢（⌘／Ctrl+Enter 送出）。</li>
