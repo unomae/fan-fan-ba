@@ -24,6 +24,11 @@
 > **踩雷記錄（2026-09-09 Win 實測）**
 > - **擴充 ID 由「載入路徑」雜湊產生，換 checkout 就換 ID。** 從正本 `C:\dev\0xKAKA-dev\fan-fan-ba` 跑，ID 就是上面那個預設值——**此時不要覆寫 `FFB_E2E_EXT_ID`**。舊筆記裡的 `aniccnioenbpamjknkmeafcgdodpedma` 是已收掉的 ox-sandbox 路徑算出來的，照設會直接啟動失敗（`profile 裡讀不到擴充`）。
 > - **ID 查法**：先讓 harness 啟動一次（失敗也沒關係，profile 會建好），再讀 `<profile>/Default/Preferences` 的 `extensions.settings`，找 `path` 指向你的 `dist/pkg` 那筆，它的 key 就是 ID。
+> - **ID 也可以直接算**：對 `dist/pkg` 的絕對路徑取 SHA-256，前 32 個十六進位字元把 0–f 換成 a–p。路徑的編碼 **Windows 用 UTF-16LE、macOS 用 UTF-8**，所以同一個 repo 換 checkout 位置或換平台，ID 都會不同，要重算再設 `FFB_E2E_EXT_ID`。在 repo 根目錄跑：
+>   ```bash
+>   node -e "const p=require('path').resolve('dist/pkg');const b=Buffer.from(p,process.platform==='win32'?'utf16le':'utf8');console.log(require('crypto').createHash('sha256').update(b).digest('hex').slice(0,32).replace(/./g,c=>'abcdefghijklmnop'[parseInt(c,16)]))"
+>   ```
+>   （用正本路徑 `C:\dev\0xKAKA-dev\fan-fan-ba\dist\pkg` 算出來就是上面的預設值。）
 > - **`FFB_E2E_EXECUTABLE` 挑哪顆**：本機實測 `ms-playwright/chromium-1161/chrome-win/chrome.exe` 可跑；`chromium-1228/chrome-win64/chrome.exe` 直接回 **Permission denied**（疑似防毒攔截，非版本問題——`playwright-core` 期望的 revision 其實是 1234，1161 照樣跑得起來）。
 
 > **CI 上不需要做這段前置**：`.github/workflows/ci.yml` 的 `e2e-extension` job
@@ -46,6 +51,10 @@ node e2e/run.js --list
 
 > **最常見的假結果來源**：改完 code 沒有重新 `npm run package`，於是驗到的還是舊版擴充。
 > 版本號相同不代表內容相同（2026-08-10 踩過一次）。
+
+> **重新打包後換全新 profile**：用 `--load-extension` 自動載入時，重新 `npm run package` 之後沿用上一輪的 profile，
+> 可能出現 `ERR_BLOCKED_BY_CLIENT` 或 harness 回報 profile 裡讀不到擴充，看起來像產品壞了，其實是 profile 的狀態。
+> 每次重新打包就給 `FFB_E2E_PROFILE` 一個新的空資料夾（2026-12-02 連續兩次踩到）。
 
 > **service worker 現行版檢查（自動）**：`npm run package` 會在 `dist/pkg/background.js` 尾端蓋建置指紋
 > （`self.FFB_BUILD_ID`，整包內容 hash 前 12 碼）。harness 啟動時拿它跟執行中 SW 的值比：
@@ -70,7 +79,7 @@ node e2e/run.js --list
 | Suite | 案數 | 內容 |
 | :-- | --: | :-- |
 | `vocab-import` | 7 | 跨裝置合併勝負、零收穫匯入不得吃掉救援快照、誤刪光後還原救回 |
-| `ui-panels` | 14 | 收藏面板可見性、歷史回看＋SRS、options 無初始化錯誤、375 版面與拖曳、高亮開關與記憶、Obsidian 未設定不謊報、全文翻譯的嵌入提示 |
+| `ui-panels` | 15 | 收藏面板可見性、歷史回看＋SRS、options 無初始化錯誤、375 版面與拖曳、高亮開關與記憶、Obsidian 未設定不謊報、全文翻譯的嵌入提示、單字本分頁在矮視窗不超出畫面 |
 | `hostile-data` | 5 | 5,000 筆＋emoji／RTL／公式／HTML／超長字串：不卡死、不執行內容、並發不爆增、高亮不污染互動元件、CSV 公式前綴防護 |
 | `legacy-regression` | 19 | §1–§7 legacy 回歸的可自動化部分（frame-split、品牌字型、單段翻譯 UI、診斷自檢、SRS、匯入硬化、綜合回歸）|
 | `page-translation` | 3 | 只看譯文的原文可見性、同節點換文、在途回應過期。用真擴充與固定 HTTP 回應，僅使用測試金鑰。 |
@@ -106,8 +115,8 @@ node e2e/run.js --list
 
 1. 連續兩案的狀態列訊息可能**字字相同**，別拿「文字有沒有變」當完成訊號 → 先清空再等非空。
 2. `#vocabularyBackupStatus` 沒字時零尺寸，Playwright 判 hidden，不能當分頁就緒探針。
-3. 單字本面板**預設分頁是「今日複習」**（複習佇列順序），驗 `lastSeenAt` 排序要切「全部」。
-4. 今日複習分頁是四級評分鈕 `[data-vocab-review][data-review-grade]`（again／hard／good／easy），其他分頁才是 `[data-vocab-status]`。
+3. 收藏面板**有到期單字時預設開「複習」分頁**（一次一張卡，照複習佇列順序），沒有才開「單字本」；「單字本」分頁的清單預設篩選是「全部」。驗 `lastSeenAt` 排序要確認停在「單字本」分頁。
+4. 「複習」分頁的卡片要先翻面，四級評分鈕 `.g-review-grade[data-vocab-review][data-review-grade]`（again／hard／good／easy）才出現，評分成功才換下一張；連評多張用 `H.reviewCardGrade(page, grade)`。「單字本」分頁的清單列才是 `[data-vocab-status]`。
 5. 高亮案要**先歸零** `vocabularyHighlightMode`，否則第一次點是「關閉」。
 6. 品牌字型只套 `#gemini-result-card *`（浮球刻意用系統字型），且字型用到才載入；
    比對 FontFace 狀態要**精確等於 `loaded`**——`/loaded/` 會 match `unloaded`。

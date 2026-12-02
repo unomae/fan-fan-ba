@@ -1,7 +1,7 @@
 # 翻翻吧 Fan Fan Ba
 
 > AI-powered translation, explanation & text optimizer for Chrome / Edge
-> ![version](https://img.shields.io/badge/version-1.11.1-green)
+> ![version](https://img.shields.io/badge/version-1.12.0-green)
 
 看到不懂的一劃就翻譯、解釋，還能順手存進筆記，一氣呵成。  
 選取任意網頁文字，一鍵觸發翻譯、解釋、優化——多家 AI 模型驅動，結果即時浮現，不打斷閱讀流。
@@ -72,7 +72,7 @@
 
 ## ⚙️ 設定
 
-點擊工具列圖示 → **完整設定 →**，依照使用的模型填入對應 API Key：
+點擊工具列圖示 → 右上角 **設定**，在「模型與金鑰」依照使用的模型填入對應 API Key（每家一列，各有取得金鑰的連結）：
 
 | Provider | API Key 格式 | 取得方式 | 備註 |
 |----------|-------------|---------|------|
@@ -123,7 +123,7 @@ fan-fan-ba/
 │   ├── floating-ball.js  # 常駐浮球、全文翻譯入口、單字面板
 │   └── main.js           # 事件監聽 + triggerAction + 串流 / 非串流分流
 ├── content.css           # 工具列、結果卡、全文翻譯、浮球、單字面板樣式
-├── popup.html / js       # 模型快選 Popup
+├── popup.html / js       # Popup：今日單字摘要、翻譯這一頁、複習入口、模型快選
 ├── options.html / js     # 完整設定頁
 ├── vocabulary-backup.js  # 單字本 JSON round-trip 備份與 CSV 匯出
 ├── vocabulary-store.js   # 單字本 IndexedDB store + chrome.storage.local fallback / migration

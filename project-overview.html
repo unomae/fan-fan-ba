@@ -491,7 +491,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <p class="lead">給工程新手的接手版：先看產品在做什麼、程式分成哪些區塊、目前做到哪裡、下一輪要先做什麼。詳細歷史仍保留在本頁後段與 <code>archive/</code>，但第一屏只放現在最重要的資訊。</p>
         </div>
         <div class="meta-row">
-          <span class="pill green">原始碼版本 v1.11.1（線上版本未確認）</span>
+          <span class="pill green">原始碼版本 v1.12.0（線上版本未確認）</span>
           <span class="pill blue">Chrome / Edge Extension</span>
           <span class="pill blue">Manifest V3</span>
           <span class="pill orange">最後整理 2026-09-08</span>
@@ -508,7 +508,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           </div>
           <div class="card">
             <h3>現在做到哪裡</h3>
-            <p>本機 package.json／manifest.json 都是 v1.11.1；線上版本尚未核對。Jest 現況數字為 2026-09-30 實跑；下方功能說明與「里程碑」段的歷史測試數（246／249／273）是當時紀錄，未於本輪重驗。當前驗收需對照 MANUAL-QA.md 與實際候選包。</p>
+            <p>本機 package.json／manifest.json 都是 v1.12.0；線上版本尚未核對。Jest 現況數字為 2026-09-30 實跑；下方功能說明與「里程碑」段的歷史測試數（246／249／273）是當時紀錄，未於本輪重驗。當前驗收需對照 MANUAL-QA.md 與實際候選包。</p>
           </div>
           <div class="card">
             <h3>下一步先做什麼</h3>
@@ -537,21 +537,21 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             <h3>入口與設定</h3>
             <ul>
               <li><code>manifest.json</code>：權限、content scripts、background、popup、options。</li>
-              <li><code>popup.html</code> / <code>popup.js</code>：工具列 popup。</li>
-              <li><code>options.html</code> / <code>options.js</code>：完整設定頁、備份、Cloud Sync、診斷。左側頂端有設定搜尋（⌘K／Ctrl+K 聚焦），比對各分頁標題、小標與欄位標籤，選中後切到該分頁、捲過去並短暫高亮。新功能與更新過的內建動作標「新增／已更新」，使用者在該項目內點過（分頁是點開）就消失，狀態存本機 <code>seenFeatureBadges</code>（不進備份與雲端同步）；分頁裡還有沒看過的標籤時，分頁右上角顯示小圓點。</li>
+              <li><code>popup.html</code> / <code>popup.js</code>：工具列 popup。最上面是今日摘要（今天新收幾個字、幾個待複習、近 7 天新收單字的長條圖，由單字本既有的時間算出，不另存資料）；唯一的實心主按鈕是「翻譯這一頁」；「複習 N」鈕在目前網頁打開單字本面板；「開 PDF」與模型清單預設收合。</li>
+              <li><code>options.html</code> / <code>options.js</code>：完整設定頁、備份、Cloud Sync、診斷。寬度 861px 以上左側常駐分類清單（「總覽」加九個分類），點一下直接換分類；860px 以下是「總覽 → 分類 → 返回總覽」。「各功能使用的模型」與「進階：自訂端點」預設收合，供應商一列一家。頁首有設定搜尋（⌘K／Ctrl+K 聚焦），比對各分頁標題、小標與欄位標籤，選中後切到該分頁、捲過去並短暫高亮。新功能與更新過的內建動作標「新增／已更新」，使用者在該項目內點過（分頁是點開）就消失，狀態存本機 <code>seenFeatureBadges</code>（不進備份與雲端同步）；分類裡還有沒看過的標籤時，側欄那個分類旁顯示小圓點。</li>
               <li><code>content/glossary.js</code>：術語表（原文、譯文、備註＋生效網站），background 與設定頁共用。翻譯（選字與全文翻譯）時，background 依訊息來源分頁的網址判斷網站範圍，只把這段文字裡實際出現的術語（不分大小寫、英文完整詞，最多 30 條、長的優先）附進 prompt；網址只在本機比對、不進 prompt。瀏覽器內建翻譯、解釋、優化、長難句分析與自訂動作不套用。存 <code>chrome.storage.local</code> 的 <code>glossary</code>，跟著設定檔匯出與雲端同步（不含 API Key）；CSV 匯入匯出沿用單字本的公式注入防護。</li>
-              <li>單字卡四級評分：今日複習改「忘了／吃力／記得／很熟」四顆，排程用簡化 SM-2（<code>content/vocabulary.js</code> 的 <code>scheduleVocabularyReview()</code>，新欄位 <code>ease</code>、<code>intervalDays</code>、<code>reps</code>）。舊條目只有 <code>status</code>，讀取時才推導初始值（learning → 1 天、known → 7 天，ease 2.5），第一次評分才寫回；三欄跟著 <code>status</code> 等複習欄位在備份合併與 cutover 時整組跟著勝方走。完整 CSV 匯出 17 欄。</li>
+              <li>單字卡四級評分：浮球「收藏 / 紀錄」面板的「複習」分頁一次一張卡，翻面後「忘了／吃力／記得／很熟」四顆（可按 1–4），排程用簡化 SM-2（<code>content/vocabulary.js</code> 的 <code>scheduleVocabularyReview()</code>，新欄位 <code>ease</code>、<code>intervalDays</code>、<code>reps</code>）。舊條目只有 <code>status</code>，讀取時才推導初始值（learning → 1 天、known → 7 天，ease 2.5），第一次評分才寫回；三欄跟著 <code>status</code> 等複習欄位在備份合併與 cutover 時整組跟著勝方走。完整 CSV 匯出 17 欄。</li>
               <li><code>options.js</code> 的「模型比較」分頁：一段文字同時送給勾選的模型（只列 <code>ModelRegistry.isModelConfigured()</code> 判定可用的：已存金鑰、自訂端點網址與模型名稱齊全，加上免金鑰的瀏覽器內建翻譯），每張卡片收到自己的結果就更新，顯示譯文與耗時，單一模型失敗只影響自己那張。請求走既有的 <code>GEMINI_REQUEST</code>，一律帶 <code>pageTranslation: true</code>（非批次）＋單次模型，讓所有模型用同一份段落翻譯 prompt、內建翻譯也能比；不寫查詢紀錄（本機診斷次數會算進全文翻譯）。</li>
-              <li><code>welcome.html</code> / <code>welcome.js</code>：首次安裝 onboarding。</li>
+              <li><code>welcome.html</code> / <code>welcome.js</code>：首次安裝 onboarding。三個步驟各有完成狀態與「已完成 N／3」進度，步驟 1、3 有直達設定頁的動作鈕；快捷鍵表顯示瀏覽器實際綁定的鍵。</li>
             </ul>
           </div>
           <div class="card">
             <h3>網頁內功能</h3>
             <ul>
-              <li><code>content/toolbar.js</code>：選字後浮出工具列。按動作清單只放釘選且啟用的動作（最多 4 個），後面接「⋯」選單：列出全部已啟用動作，可執行、釘選、上移下移與拖曳排序，改動寫回 <code>actionList</code>；支援方向鍵、Esc，靠視窗邊緣時往上開或往內收。清單在 content 啟動時讀取，storage 變更時即時更新。</li>
+              <li><code>content/toolbar.js</code>：選字後浮出工具列。按動作清單只放釘選且啟用的動作（最多 4 個），後面接「⋯」選單：列出全部已啟用動作，只用來執行；前 9 個有數字鍵帽，選單開著時按 1–9 直接執行（按鍵不傳給網頁）；最下面「編輯動作…」開到設定頁「自訂動作」分類。釘選到工具列與排序在設定頁做，選單不再寫回 <code>actionList</code>。支援方向鍵、Esc，靠視窗邊緣時往上開或往內收，動作多時只有清單捲動。清單在 content 啟動時讀取，storage 變更時即時更新。</li>
               <li><code>content/result-card.js</code>：翻譯、解釋、優化、長難句分析結果卡。優化句子時是寫作批改：場合、在原文上標出錯誤／不自然／寫得好（標題旁有數量）、優化後版本、改動說明、總評；回應沒有這些新段落時照舊版顯示。</li>
               <li><code>content/custom-action-render.js</code>：自訂動作的三種版面（欄位卡、原文標註、前後對照）、串流時只顯示已收完的欄位，以及存 Obsidian 用的 markdown。入口 <code>runCustomAction()</code> 在 <code>content/main.js</code>，由工具列或「⋯」選單觸發。內建的「長難句分析」也用原文標註版面：類型只收主詞、動詞、受詞、子句、修飾、連接詞六種，另有「只看主幹」「斷句」兩個切換（同一頁面內沿用上次選擇）。也收一組內建動作圖示，設定頁與工具列共用。</li>
-              <li><code>options.js</code> 的「自訂動作」分頁：動作清單（啟用、上移下移、內建標示）、編輯表單、即時預覽（範例資料，不發網路請求）、「用 AI 協助設定」（只複製說明文字）。設定頁另外載入 <code>custom-actions.js</code>、<code>content/dom.js</code>、<code>content/custom-action-render.js</code> 與 <code>content.css</code>，預覽和結果卡長得一樣。動作清單會跟著本機設定檔匯出匯入（整份取代），不進雲端同步。</li>
+              <li><code>options.js</code> 的「自訂動作」分頁：動作清單（啟用、「工具列」開關（最多 4 個）、上移下移、內建標示）、編輯表單、即時預覽（範例資料，不發網路請求）、「用 AI 協助設定」（只複製說明文字）。設定頁另外載入 <code>custom-actions.js</code>、<code>content/dom.js</code>、<code>content/custom-action-render.js</code> 與 <code>content.css</code>，預覽和結果卡長得一樣。動作清單會跟著本機設定檔匯出匯入（整份取代），不進雲端同步。</li>
               <li><code>content/floating-ball.js</code>：常駐浮球與閱讀入口。</li>
               <li><code>content/page-translator-*.js</code>：整頁 / 單段翻譯。</li>
             </ul>
@@ -652,7 +652,7 @@ content/page-translator-single.js</pre>
           <tr><td>自訂 OpenAI 相容端點</td><td><span class="pill green">已實作</span> 設定頁可填 https 網址、模型名稱與金鑰，當作一個模型使用（主模型、全文翻譯、結果卡僅本次都能選）。儲存或測試時只請求該網域的存取權，拒絕就不儲存；金鑰只存本機，不進雲端同步與一般匯出。測試連線分辨網路、權限不足、認證失敗、回應格式不相容。</td><td>用真實的相容端點實際翻譯一次；確認網域授權提示與撤銷後的錯誤訊息。</td></tr>
           <tr><td>整頁翻譯</td><td><span class="pill green">已實作</span> 支援雙語卡、停止、還原、續翻、定位原文、複製。</td><td>針對 Gmail / Notion / Google Docs / 長文 / iframe 頁測互動狀態。</td></tr>
           <tr><td>單段翻譯</td><td><span class="pill green">v1.9.7 完成</span> 使用 <code>Alt+T</code> 翻譯游標／選取所在段落；會遮擋原文的 hover 浮鈕已移除。</td><td>驗證快捷鍵、局部重試、與整頁翻譯混用。</td></tr>
-          <tr><td>單字本 / SRS</td><td><span class="pill green">Phase B 完成</span> IndexedDB、今日複習、錯題回看、JSON / XLSX；2026-07-28 起浮球選單有「單字高亮」開關（頁面內已收藏單字標黃底）。</td><td>用真 Excel / Google Sheets 開 XLSX，測公式注入防護；375px 驗浮球四顆鈕沒被裁切。</td></tr>
+          <tr><td>單字本 / SRS</td><td><span class="pill green">Phase B 完成</span> IndexedDB、複習卡（一次一張）、錯題回看、JSON / XLSX；浮球「收藏 / 紀錄」直接開面板，分「複習／單字本／最近查詢」三個分頁，單字本頂端三格數字（今日待複習、還不熟、已記得）兼篩選；2026-07-28 起浮球選單有「單字高亮」開關（頁面內已收藏單字標黃底）。</td><td>用真 Excel / Google Sheets 開 XLSX，測公式注入防護；375px 驗浮球四顆鈕沒被裁切。</td></tr>
           <tr><td>資安 hardening</td><td><span class="pill green">v1.9.9 完成</span> T1-T6 已實作，包含 prompt 圍欄、錯誤去識別、敏感站降 context、OAuth state 亂數。</td><td>T7 需人工登入 Google Cloud Console 確認 OAuth 設定。</td></tr>
           <tr><td>Obsidian</td><td><span class="pill green">已實作</span> Advanced URI 存入，資料夾依使用者設定；2026-07-28 起<strong>收藏單字成功會自動 append 週記</strong>（已匯出過不重複、匯出失敗不回捲「已收藏」）。</td><td><span class="pill red">manual gate</span> 手動確認跨平台 URI、回到原分頁流程，以及週記真的多出該單字區塊。</td></tr>
           <tr><td>Cloud Sync</td><td><span class="pill green">v1.7.5 完成</span> 一般設定同步到 Drive appData；API Key 不自動雲端同步，加密備份需使用者密碼。</td><td>Chrome / Edge OAuth 實機回填。</td></tr>

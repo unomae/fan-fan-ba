@@ -1,7 +1,7 @@
 # 測試指南
 
 這個專案使用 **Jest 30** + **jsdom** 作為測試框架（早期曾用 Vitest，已全面遷移到 Jest）。
-本檔說明的是**自動化單元測試**；需要在真實瀏覽器執行的**手動驗收**請見 [`MANUAL-QA.md`](MANUAL-QA.md)。
+本檔說明的是**自動化單元測試**；真實 Chrome 載入擴充的常駐回歸（`npm run e2e`，目前 49 案）見 [`e2e/README.md`](e2e/README.md)；需要在真實瀏覽器執行的**手動驗收**請見 [`MANUAL-QA.md`](MANUAL-QA.md)。
 
 最後更新：2026-11-11 · 全綠（0 failed、0 skipped）。suites／tests 數以 `npm test` 的輸出為準，文件不再記數字。
 
@@ -17,6 +17,7 @@ npm test
 - 設定在 [`jest.config.js`](jest.config.js)：`testEnvironment: 'jsdom'`、`setupFilesAfterEnv: jest.setup.js`。
 - **覆蓋率預設不開**（2026-11-11 起；沒有任何工具或 CI 讀它）。要量時跑 `npx jest --coverage`，報告輸出到 `coverage/`（reporters：`text` 印在終端、`lcov` 供工具讀）。目前行覆蓋約 **68%**。
 - 跑單一檔：`npx jest tests/background.test.js`
+  - 要同時加 worktree 過濾時，**檔案路徑放在旗標前面**：`npx jest tests/background.test.js --testPathIgnorePatterns '<rootDir>/\.claude/'`。`--testPathIgnorePatterns` 收的是陣列，寫在它後面的路徑會被當成另一條忽略規則，結果變成跑「除了這個檔以外的全部」。
 - 跑單一案例：`npx jest -t "關鍵字"`
 - 序列執行（debug 偶發順序問題）：`npm test -- --runInBand`
 
@@ -35,8 +36,8 @@ tests/
 ├── vocabulary-backup.test.js    # vocabulary-backup.js：JSON round-trip / merge / CSV / 匯入硬化
 ├── vocabulary-store.test.js     # vocabulary-store.js：IndexedDB store fallback / legacy mirror
 ├── options.test.js              # options.js：設定載入 / 儲存 / 備份還原
-├── popup.test.js                # popup.js：模型快選
-├── welcome.test.js              # welcome.js：首次安裝頁
+├── popup.test.js                # popup.js：今日摘要、模型收合與快選、複習鈕
+├── welcome.test.js              # welcome.js：首次安裝頁（完成進度、動作鈕、快捷鍵表）
 └── content/
     ├── utils.test.js            # escapeHtml / formatMarkdown / parseJSON / getWeekLabel 等
     ├── dom.test.js              # ffbText / ffbEl / ffbSvg / ffbFragment / ffbClear 安全 DOM helper
