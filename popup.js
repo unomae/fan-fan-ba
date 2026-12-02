@@ -10,9 +10,22 @@ let popupPageTranslation = {};
 let pageActionPending = false;
 let pageStatusTimer = null;
 let pageStatusRevision = 0;
+// 單字本摘要的讀取狀態：loading｜ready｜error；ready 時帶 summary
+let popupVocabState = { status: 'loading' };
+
+// Chrome 彈窗最高 600px；模型清單展開時依剩餘空間收緊，最少留兩項的高度
+const POPUP_MAX_HEIGHT = 600;
+const MODEL_LIST_MAX_HEIGHT = 240;
+const MODEL_LIST_MIN_HEIGHT = 96;
+// 長條圖可用高度（px）；count 為 0 的那根留 2px 的底
+const SUMMARY_BAR_MAX_HEIGHT = 36;
+const SUMMARY_BAR_ZERO_HEIGHT = 2;
+const SUMMARY_WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 
 async function initPopup() {
+  // 先讓主按鈕與其他區塊畫出來，摘要讀到再補（不 await）
   void refreshPopupPageTranslation();
+  void loadPopupVocabSummary();
   const [sync, secrets] = await Promise.all([
     chrome.storage.sync.get(['model']),
     Storage.getSecrets(getKeyDefaults())
@@ -58,9 +71,15 @@ function renderModels(currentId) {
     list.appendChild(item);
   });
 
-  // 清單超過可視高度時會自己捲，這裡把目前選用的模型帶進視野，
-  // 否則選到第 6 個之後開 popup 會看不到自己選的是哪個。
-  // 不用 scrollIntoView：它會沿祖先鏈一路捲，把 header 推出視野（實測過）。
+  renderCurrentModelName(currentId);
+  scrollActiveModelIntoView(list);
+}
+
+// 清單超過可視高度時會自己捲，這裡把目前選用的模型帶進視野，
+// 否則選到第 6 個之後開 popup 會看不到自己選的是哪個。
+// 不用 scrollIntoView：它會沿祖先鏈一路捲，把 header 推出視野（實測過）。
+// 清單收合時量不到高度，所以展開時要再叫一次。
+function scrollActiveModelIntoView(list) {
   const active = list.querySelector('.model-item.active');
   if (active && list.scrollHeight > list.clientHeight) {
     const listBox   = list.getBoundingClientRect();
@@ -69,8 +88,40 @@ function renderModels(currentId) {
   }
 }
 
+// 收合列上顯示目前選用的模型名稱
+function renderCurrentModelName(currentId) {
+  const name = document.getElementById('currentModelName');
+  if (!name) return;
+  name.textContent = MODELS.find(m => m.id === currentId)?.name || '';
+}
+
+// ── 模型清單展開／收合 ────────────────────────────────
+function setModelListExpanded(expanded) {
+  const list = document.getElementById('modelList');
+  const toggle = document.getElementById('toggleModelList');
+  if (!list || !toggle) return;
+  // 收起時焦點若還在清單裡（鍵盤選完），移回「更換」鈕，避免焦點掉到看不見的地方
+  if (!expanded && list.contains(document.activeElement)) toggle.focus();
+  list.hidden = !expanded;
+  toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+  if (expanded) {
+    fitModelListHeight();
+    scrollActiveModelIntoView(list);
+  }
+}
+
+// 依目前其他區塊的高度算出清單還能用多少，讓整個彈窗不超過 600px、不出現雙捲軸
+function fitModelListHeight() {
+  const list = document.getElementById('modelList');
+  if (!list || list.hidden) return;
+  list.style.maxHeight = '';
+  const others = document.documentElement.scrollHeight - list.offsetHeight;
+  const room = POPUP_MAX_HEIGHT - others - 4;
+  list.style.maxHeight = `${Math.max(MODEL_LIST_MIN_HEIGHT, Math.min(MODEL_LIST_MAX_HEIGHT, room))}px`;
+}
+
 // ── 切換模型 ──────────────────────────────────────────
-// 選中狀態本身就是回饋，不另外跳「已切換」
+// 選中狀態本身就是回饋，不另外跳「已切換」；選完收起清單並更新收合列的名稱
 function selectModel(id, clickedItem) {
   chrome.storage.sync.set({ model: id }, async () => {
     document.querySelectorAll('.model-item').forEach(el => {
@@ -79,6 +130,8 @@ function selectModel(id, clickedItem) {
     });
     clickedItem.classList.add('active');
     clickedItem.setAttribute('aria-checked', 'true');
+    renderCurrentModelName(id);
+    setModelListExpanded(false);
     renderKeyAlert(id, await Storage.getSecrets(getKeyDefaults()));
     void refreshPopupPageTranslation();
   });
@@ -134,6 +187,135 @@ function renderPopupPageTranslation(target, notice = '') {
   else if (!route?.model && !detail) detail = '無法讀取翻譯設定，請重開彈窗。';
   const nextStatus = [notice, detail].filter(Boolean).join(' ');
   if (statusText.textContent !== nextStatus) statusText.textContent = nextStatus;
+  renderLibraryButton();
+}
+
+// ── 今日摘要 ──────────────────────────────────────────
+// 向背景讀整份單字本（只在記憶體裡算，不另存），交給 content/vocabulary.js 的 summarizeVocabulary
+async function loadPopupVocabSummary(now = Date.now()) {
+  let next = { status: 'error' };
+  try {
+    const response = await chrome.runtime.sendMessage({ type: 'VOCABULARY_STORE', action: 'list' });
+    if (response?.ok === true && Array.isArray(response.items)) {
+      next = { status: 'ready', summary: globalThis.summarizeVocabulary(response.items, now), now };
+    }
+  } catch {
+    // 讀取失敗一律顯示「暫時讀不到」，不顯示任何數字
+  }
+  renderVocabSummary(next);
+  return next;
+}
+
+// 「12 月 2 日 星期三」：用台北時區切日，中文與數字間留半形空格
+function formatSummaryDate(now) {
+  const parts = new Intl.DateTimeFormat('zh-TW', {
+    timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', weekday: 'long'
+  }).formatToParts(new Date(now));
+  const get = type => parts.find(part => part.type === type)?.value || '';
+  return `${get('month')} 月 ${get('day')} 日 ${get('weekday')}`;
+}
+
+// 'YYYY-MM-DD' → 星期幾的單字；日期本身已是台北日，用 UTC 算星期避免本機時區干擾
+function getSummaryWeekday(dateKey) {
+  const [year, month, day] = String(dateKey).split('-').map(Number);
+  return SUMMARY_WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()] || '';
+}
+
+function renderVocabSummary(state) {
+  popupVocabState = state;
+  const date = document.getElementById('summaryDate');
+  const title = document.getElementById('summaryTitle');
+  const sub = document.getElementById('summarySub');
+  const chart = document.getElementById('summaryChart');
+  if (!date || !title || !sub || !chart) {
+    renderLibraryButton();
+    return;
+  }
+
+  // 讀取中與讀取失敗都不顯示任何數字（日期也不顯示，免得出現 0）
+  chart.textContent = '';
+  chart.hidden = true;
+  chart.removeAttribute('aria-label');
+  date.textContent = '';
+  sub.textContent = '';
+  if (state.status === 'loading') {
+    title.textContent = '讀取中…';
+  } else if (state.status !== 'ready') {
+    title.textContent = '單字資料暫時讀不到';
+  } else {
+    const { summary, now } = state;
+    date.textContent = formatSummaryDate(now);
+    if (summary.total === 0) {
+      title.textContent = '還沒有收藏單字';
+      sub.textContent = '查單字時按結果卡上的「收藏」就會收進來';
+    } else {
+      title.textContent = summary.today > 0 ? `今天收了 ${summary.today} 個字` : '今天還沒收新的字';
+      sub.textContent = summary.due > 0 ? `${summary.due} 個等你複習` : '沒有待複習的字';
+      renderSummaryChart(chart, summary.week);
+    }
+  }
+  renderLibraryButton();
+}
+
+// 近 7 天長條圖：最大值那根滿高，0 那根留 2px 的底；7 天全 0 不畫
+function renderSummaryChart(chart, week = []) {
+  const max = Math.max(0, ...week.map(day => day.count || 0));
+  if (!week.length || max === 0) return;
+  const total = week.reduce((sum, day) => sum + (day.count || 0), 0);
+  const todayCount = week[week.length - 1].count || 0;
+  week.forEach((day, index) => {
+    const count = day.count || 0;
+    const isToday = index === week.length - 1;
+    const label = `星期${getSummaryWeekday(day.date)}，${count} 個`;
+    const col = document.createElement('div');
+    col.className = 'summary-bar-col';
+    const bar = document.createElement('div');
+    bar.className = 'summary-bar' + (count === 0 ? ' is-zero' : '') + (isToday ? ' is-today' : '');
+    bar.style.height = `${count === 0 ? SUMMARY_BAR_ZERO_HEIGHT : Math.max(SUMMARY_BAR_ZERO_HEIGHT + 1, Math.round(count / max * SUMMARY_BAR_MAX_HEIGHT))}px`;
+    bar.title = label;
+    bar.setAttribute('aria-label', label);
+    const dayLabel = document.createElement('span');
+    dayLabel.className = 'summary-day' + (isToday ? ' is-today' : '');
+    dayLabel.textContent = getSummaryWeekday(day.date);
+    col.append(bar, dayLabel);
+    chart.appendChild(col);
+  });
+  chart.setAttribute('aria-label', `近 7 天新收單字：共 ${total} 個，今天 ${todayCount} 個`);
+  chart.hidden = false;
+}
+
+// ── 「複習」鈕：在目前分頁打開單字本 ──────────────────
+// 目前分頁收不到訊息（內部頁、還沒重新整理、網站已停用）就停用，原因看主按鈕下方的狀態文字
+function renderLibraryButton() {
+  const button = document.getElementById('openLibrary');
+  if (!button) return;
+  const due = popupVocabState.status === 'ready' ? popupVocabState.summary.due : 0;
+  button.textContent = due > 0 ? `複習 ${due}` : '單字本';
+  const status = popupPageTranslation.status;
+  button.disabled = !status || !!status.paused;
+}
+
+async function openLibraryFromPopup() {
+  const button = document.getElementById('openLibrary');
+  if (!button || button.disabled) return;
+  const due = popupVocabState.status === 'ready' ? popupVocabState.summary.due : 0;
+  button.disabled = true;
+  let response = null;
+  try {
+    const tabId = await activeTabId();
+    if (Number.isInteger(tabId)) {
+      response = await chrome.tabs.sendMessage(tabId, {
+        type: 'FFB_POPUP_PAGE', action: 'open-library', tab: due > 0 ? 'review' : 'vocabulary'
+      }, { frameId: 0 });
+    }
+  } catch {
+    response = null;
+  }
+  if (response?.ok) {
+    window.close();
+    return;
+  }
+  renderPopupPageTranslation(await readPopupPageTranslation().catch(() => ({})), '無法在這個分頁開啟單字本。');
 }
 
 function schedulePopupPageStatus() {
@@ -262,9 +444,27 @@ async function openPdfFromPopup(current, button) {
   }
 }
 
+// 「開 PDF」預設收合，點開才顯示兩個選項
+function setPdfOptionsExpanded(expanded) {
+  const toggle = document.getElementById('pdfToggle');
+  const options = document.getElementById('pdfOptions');
+  if (!toggle || !options) return;
+  options.hidden = !expanded;
+  toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+  // 清單已展開時，PDF 選項多出的高度要從清單扣掉
+  fitModelListHeight();
+}
+
+document.getElementById('pdfToggle')?.addEventListener('click', event => {
+  setPdfOptionsExpanded(event.currentTarget.getAttribute('aria-expanded') !== 'true');
+});
+document.getElementById('toggleModelList')?.addEventListener('click', event => {
+  setModelListExpanded(event.currentTarget.getAttribute('aria-expanded') !== 'true');
+});
+document.getElementById('openLibrary')?.addEventListener('click', openLibraryFromPopup);
 document.getElementById('openCurrentPdf')?.addEventListener('click', event => openPdfFromPopup(true, event.currentTarget));
 document.getElementById('openLocalPdf')?.addEventListener('click', event => openPdfFromPopup(false, event.currentTarget));
 document.getElementById('pageTranslationAction')?.addEventListener('click', runPopupPageTranslation);
 initPopup();
 
-if (typeof module !== 'undefined' && module.exports) { module.exports = { initPopup, renderModels, selectModel, renderKeyAlert, getApiKeyStatus, renderShortcuts, loadShortcuts, refreshPopupPageTranslation, runPopupPageTranslation, SHORTCUTS_PAGE_URL, MODELS }; }
+if (typeof module !== 'undefined' && module.exports) { module.exports = { initPopup, renderModels, selectModel, renderKeyAlert, getApiKeyStatus, renderShortcuts, loadShortcuts, refreshPopupPageTranslation, runPopupPageTranslation, loadPopupVocabSummary, renderVocabSummary, openLibraryFromPopup, setModelListExpanded, setPdfOptionsExpanded, SHORTCUTS_PAGE_URL, MODELS }; }
