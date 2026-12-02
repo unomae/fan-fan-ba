@@ -31,6 +31,7 @@ const CONTENT_SCRIPTS = [
   'content/page-translator-client.js',
   'content/page-translator-renderer.js',
   'content/page-translator-panel.js',
+  'content/vocabulary-review-card.js',
   'content/floating-ball.js',
   'content/page-translator-single.js'
 ];
@@ -60,11 +61,16 @@ const FLEX_OR_BLOCK_CONTAINERS = [
   '#fanfanba-floating',           // flex
   '.ffb-ball-menu-group',         // flex
   '.ffb-ball-item',               // inline-flex
-  '.g-floating-library',          // grid
-  '.g-floating-library-item',     // grid
+  '.g-floating-library',          // flex（收藏面板外框：分頁列＋分頁內容）
+  '.g-floating-tabs',             // flex（三個分頁鈕）
+  '.g-floating-tabpanel',         // block；子元素都是區塊級 div（單字本、複習卡、最近查詢、提示文字）
   '.g-floating-history-item',     // grid
-  '.g-vocab-tabs',                // inline-flex
-  '.g-vocab-panel-actions',       // inline-flex
+  '.g-vocab-stats',               // grid（三格數字）
+  '.g-vocab-stat',                // flex（.g-vocab-tab.g-vocab-stat：數字＋標籤兩個行內子元素）
+  '.g-vocab-ratio',               // flex（比例條兩段 span）
+  '.g-vocab-panel-toolbar',       // flex（全部／今日新增／兩顆展開鈕）
+  '.g-vocab-menu',                // flex（更多篩選、匯出展開列；[hidden] 時 none）
+  '.g-vocab-menu-toggle',         // inline-flex（標籤＋▾ 兩個 span）
   '.g-vocab-panel-meta',          // flex
   '.g-vocab-panel-item-actions',  // inline-flex
   '.ffb-page-panel-modes',        // flex

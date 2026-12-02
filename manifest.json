@@ -120,6 +120,7 @@
         "content/page-translator-client.js",
         "content/page-translator-renderer.js",
         "content/page-translator-panel.js",
+        "content/vocabulary-review-card.js",
         "content/floating-ball.js",
         "content/page-translator-single.js"
       ],

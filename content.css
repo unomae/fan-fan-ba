@@ -55,11 +55,86 @@
   gap: 10px !important;
 }
 
+/* 篩選列：「全部」「今日新增」＋兩顆展開鈕；搜尋欄另起一列獨占整寬 */
 .g-vocab-panel-toolbar {
-  display: grid !important;
-  grid-template-columns: minmax(0, 1fr) auto !important;
-  gap: 8px !important;
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 6px !important;
   align-items: center !important;
+}
+
+/* 三格數字（同時是篩選鈕） */
+.g-vocab-stats {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+}
+
+.g-vocab-tab.g-vocab-stat {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 2px !important;
+  min-width: 0 !important;
+  padding: 8px 10px !important;
+  text-align: left !important;
+}
+
+.g-vocab-stat-num {
+  color: var(--ffb-olive-12) !important;
+  font-size: 20px !important;
+  font-weight: 800 !important;
+  line-height: 1.1 !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+.g-vocab-stat-label {
+  max-width: 100% !important;
+  overflow: hidden !important;
+  color: var(--ffb-olive-11) !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+/* 選中那格加外框（不只靠底色） */
+.g-vocab-tab.g-vocab-stat.g-active {
+  box-shadow: inset 0 0 0 1px var(--ffb-lime-8) !important;
+}
+
+.g-vocab-tab.g-vocab-stat.g-active .g-vocab-stat-num,
+.g-vocab-tab.g-vocab-stat.g-active .g-vocab-stat-label {
+  color: var(--ffb-lime-12) !important;
+}
+
+/* 還不熟／已記得的比例條（裝飾，aria-hidden） */
+.g-vocab-ratio {
+  display: flex !important;
+  gap: 2px !important;
+  height: 6px !important;
+  overflow: hidden !important;
+  border-radius: 999px !important;
+  background: var(--ffb-olive-4) !important;
+}
+
+.g-vocab-ratio.g-empty {
+  display: none !important;
+}
+
+.g-vocab-ratio-learning,
+.g-vocab-ratio-known {
+  flex: 0 1 0 !important;
+  min-width: 0 !important;
+  height: 100% !important;
+}
+
+.g-vocab-ratio-learning {
+  background: var(--ffb-amber-9) !important;
+}
+
+.g-vocab-ratio-known {
+  background: var(--ffb-blue-9) !important;
 }
 
 .g-vocab-search {
@@ -80,13 +155,37 @@
   box-shadow: 0 0 0 3px var(--ffb-focus-ring) !important;
 }
 
-.g-vocab-tabs,
-.g-vocab-panel-actions {
-  display: inline-flex !important;
+/* 「更多篩選」「匯出」展開的那一列：原地展開在篩選列下方，不浮在清單上 */
+.g-vocab-menu {
+  display: flex !important;
+  flex-wrap: wrap !important;
   gap: 6px !important;
+  padding: 6px !important;
+  border: 1px dashed var(--ffb-olive-7) !important;
+  border-radius: 8px !important;
+}
+
+.g-vocab-menu[hidden] {
+  display: none !important;
+}
+
+.g-vocab-menu-toggle {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+}
+
+.g-vocab-caret {
+  font-size: 10px !important;
+}
+
+.g-vocab-menu-toggle[aria-expanded="true"] .g-vocab-caret {
+  display: inline-block !important;
+  transform: rotate(180deg) !important;
 }
 
 .g-vocab-tab,
+.g-vocab-menu-toggle,
 .g-vocab-export,
 .g-vocab-status,
 .g-vocab-copy,
@@ -105,6 +204,7 @@
 }
 
 .g-vocab-tab:hover,
+.g-vocab-menu-toggle:hover,
 .g-vocab-export:hover,
 .g-vocab-status:hover,
 .g-vocab-copy:hover {
@@ -113,15 +213,21 @@
   color: var(--ffb-lime-12) !important;
 }
 
-.g-vocab-tab.g-active {
+.g-vocab-tab.g-active,
+.g-vocab-menu-toggle.g-active {
   background: var(--ffb-lime-3) !important;
   border-color: var(--ffb-lime-7) !important;
   color: var(--ffb-lime-12) !important;
 }
 
-.g-vocab-tabs {
-  flex-wrap: wrap !important;
-  justify-content: flex-end !important;
+.g-vocab-tab:focus-visible,
+.g-vocab-menu-toggle:focus-visible,
+.g-vocab-export:focus-visible,
+.g-vocab-status:focus-visible,
+.g-vocab-copy:focus-visible,
+.g-vocab-delete:focus-visible {
+  outline: 2px solid var(--ffb-focus) !important;
+  outline-offset: 2px !important;
 }
 
 .g-vocab-panel-list {
@@ -2773,70 +2879,312 @@ html.ffb-page-translation-mode-translation .ffb-page-source-ready {
   gap: 6px !important;
 }
 
+/* ── 收藏面板：頂端三個分頁（複習／單字本／最近查詢）────── */
 .g-floating-library {
-  display: grid !important;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  gap: 8px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 10px !important;
 }
 
-.g-floating-library-item {
-  display: grid !important;
-  grid-template-columns: auto minmax(0, 1fr) !important;
-  grid-template-rows: auto auto !important;
+/* 分頁內容區：子元素都是區塊（單字本、複習卡、最近查詢、提示文字） */
+.g-floating-tabpanel {
+  display: block !important;
+}
+
+/* 面板總高度不超過視窗：清單上限由 floating-ball.js 依視窗高度量好直接寫在清單上（140–360px）。
+   這裡只是保險：卡片封頂 100vh − 上下各 8px，萬一還是放不下（極矮視窗）就讓 body 自己捲。
+   g-rc-library 由 JS 在進收藏面板時掛上、面板內容被換掉時拿掉；
+   不用 :has()——清單 5,000 列時每次變動都要重判，樣式重算太貴 */
+#gemini-result-card.g-rc-library {
+  max-height: calc(100vh - 16px) !important;
+}
+
+#gemini-result-card.g-rc-library > .g-rc-body {
+  min-height: 0 !important;
+  overflow-y: auto !important;
+}
+
+.g-floating-tabs {
+  display: flex !important;
+  gap: 4px !important;
+  border-bottom: 1px solid var(--ffb-olive-6) !important;
+}
+
+.g-floating-tab {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  margin-bottom: -1px !important;
+  padding: 7px 8px !important;
+  border: 0 !important;
+  border-bottom: 2px solid transparent !important;
+  border-radius: 6px 6px 0 0 !important;
+  background: transparent !important;
+  color: var(--ffb-olive-11) !important;
+  cursor: pointer !important;
+  font: inherit !important;
+  font-size: 12.5px !important;
+  font-weight: 750 !important;
+  line-height: 1.2 !important;
+}
+
+.g-floating-tab:hover {
+  background: var(--ffb-olive-3) !important;
+  color: var(--ffb-olive-12) !important;
+}
+
+.g-floating-tab[aria-selected="true"] {
+  border-bottom-color: var(--ffb-lime-9) !important;
+  color: var(--ffb-olive-12) !important;
+  font-weight: 800 !important;
+}
+
+.g-floating-tab:focus-visible {
+  outline: 2px solid var(--ffb-focus) !important;
+  outline-offset: -2px !important;
+}
+
+/* ── 複習卡：一次一張 ─────────────────────────── */
+.g-review {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 10px !important;
+}
+
+.g-review-progress-row {
+  display: flex !important;
   align-items: center !important;
-  column-gap: 8px !important;
-  row-gap: 2px !important;
+  gap: 10px !important;
+}
+
+.g-review-count {
+  flex: none !important;
+  color: var(--ffb-olive-11) !important;
+  font-size: 12px !important;
+  font-weight: 750 !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+.g-review-progress {
+  flex: 1 1 auto !important;
+  height: 6px !important;
+  overflow: hidden !important;
+  border-radius: 999px !important;
+  background: var(--ffb-olive-4) !important;
+}
+
+.g-review-progress-bar {
+  display: block !important;
+  height: 100% !important;
+  border-radius: 999px !important;
+  background: var(--ffb-lime-9) !important;
+  transition: width 0.2s ease !important;
+}
+
+.g-review-card {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 6px !important;
   width: 100% !important;
-  min-height: 58px !important;
-  padding: 9px 10px !important;
+  min-height: 150px !important;
+  padding: 18px 16px !important;
   border: 1px solid var(--ffb-lime-6) !important;
-  border-radius: 8px !important;
+  border-radius: 10px !important;
   background: color-mix(in srgb, var(--ffb-surface) 88%, transparent) !important;
   color: var(--ffb-olive-12) !important;
   cursor: pointer !important;
-  text-align: left !important;
+  font: inherit !important;
+  text-align: center !important;
+  transition: background-color 0.18s ease, border-color 0.18s ease !important;
 }
 
-.g-floating-library-item:hover {
-  background: var(--ffb-lime-3) !important;
+.g-review-card:hover {
   border-color: var(--ffb-lime-7) !important;
 }
 
-.g-floating-library-item span {
-  grid-row: 1 / span 2 !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  width: 24px !important;
-  height: 24px !important;
-  color: var(--ffb-lime-11) !important;
+.g-review-card:focus-visible {
+  outline: 2px solid var(--ffb-focus) !important;
+  outline-offset: 2px !important;
 }
 
-.g-floating-library-item svg {
-  width: 18px !important;
-  height: 18px !important;
-  fill: none !important;
-  stroke: currentColor !important;
-  stroke-width: 2 !important;
-  stroke-linecap: round !important;
-  stroke-linejoin: round !important;
+.g-review-card.g-review-flipped {
+  background: var(--ffb-lime-2) !important;
 }
 
-.g-floating-library-item strong {
-  min-width: 0 !important;
+.g-review-word {
+  display: block !important;
+  font-size: 22px !important;
+  font-weight: 800 !important;
+  line-height: 1.25 !important;
+  word-break: break-word !important;
+}
+
+.g-review-pos {
+  display: block !important;
+  color: var(--ffb-olive-11) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+}
+
+.g-review-example {
+  display: block !important;
   color: var(--ffb-olive-12) !important;
+  font-size: 13px !important;
+  line-height: 1.55 !important;
+}
+
+.g-review-hit {
+  padding: 0 2px !important;
+  border-radius: 3px !important;
+  background: var(--ffb-amber-4) !important;
+  color: var(--ffb-amber-12) !important;
+  font-weight: 800 !important;
+}
+
+.g-review-hint {
+  display: block !important;
+  margin-top: 4px !important;
+  color: var(--ffb-olive-11) !important;
+  font-size: 11.5px !important;
+  font-weight: 650 !important;
+}
+
+.g-review-back {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 4px !important;
+  width: 100% !important;
+  margin-top: 6px !important;
+  padding-top: 8px !important;
+  border-top: 1px dashed var(--ffb-lime-6) !important;
+  animation: g-review-reveal 0.2s ease !important;
+}
+
+.g-review-meaning {
+  display: block !important;
+  color: var(--ffb-olive-12) !important;
+  font-size: 15px !important;
+  font-weight: 800 !important;
+}
+
+.g-review-def,
+.g-review-example-zh {
+  display: block !important;
+  color: var(--ffb-olive-11) !important;
+  font-size: 12.5px !important;
+  line-height: 1.5 !important;
+}
+
+@keyframes g-review-reveal {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.g-review-grades {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+}
+
+.g-review-grade {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 1px !important;
+  min-width: 0 !important;
+  padding: 6px 4px !important;
+  border: 1px solid var(--ffb-blue-6) !important;
+  border-radius: 8px !important;
+  background: var(--ffb-blue-4) !important;
+  color: var(--ffb-blue-12) !important;
+  cursor: pointer !important;
+  font: inherit !important;
   font-size: 12.5px !important;
   font-weight: 800 !important;
   line-height: 1.2 !important;
 }
 
-.g-floating-library-item em {
-  min-width: 0 !important;
-  color: var(--ffb-olive-11) !important;
-  font-size: 11px !important;
-  font-style: normal !important;
+.g-review-grade:hover {
+  background: var(--ffb-blue-5) !important;
+  border-color: var(--ffb-blue-7) !important;
+}
+
+.g-review-grade-days {
+  font-size: 10.5px !important;
   font-weight: 650 !important;
-  line-height: 1.25 !important;
+}
+
+.g-review-done {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 12px !important;
+  padding: 18px 8px !important;
+  text-align: center !important;
+}
+
+.g-review-done-title {
+  color: var(--ffb-olive-12) !important;
+  font-size: 16px !important;
+  font-weight: 800 !important;
+}
+
+.g-review-done-actions {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  justify-content: center !important;
+  gap: 8px !important;
+}
+
+.g-review-weak,
+.g-review-show-all {
+  min-height: 30px !important;
+  padding: 5px 10px !important;
+  border: 1px solid var(--ffb-olive-7) !important;
+  border-radius: 8px !important;
+  background: color-mix(in srgb, var(--ffb-surface) 76%, transparent) !important;
+  color: var(--ffb-olive-12) !important;
+  cursor: pointer !important;
+  font: inherit !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  line-height: 1.2 !important;
+}
+
+.g-review > .g-review-show-all {
+  align-self: center !important;
+  border-color: transparent !important;
+  background: transparent !important;
+  color: var(--ffb-lime-11) !important;
+  text-decoration: underline !important;
+}
+
+.g-review-weak {
+  background: var(--ffb-lime-3) !important;
+  border-color: var(--ffb-lime-7) !important;
+  color: var(--ffb-lime-12) !important;
+}
+
+.g-review-weak:hover,
+.g-review-show-all:hover {
+  border-color: var(--ffb-lime-7) !important;
+}
+
+.g-review-grade:focus-visible,
+.g-review-weak:focus-visible,
+.g-review-show-all:focus-visible {
+  outline: 2px solid var(--ffb-focus) !important;
+  outline-offset: 2px !important;
+}
+
+/* 減少動態效果：翻面過場、進度條轉場一律關掉 */
+@media (prefers-reduced-motion: reduce) {
+  #gemini-result-card .g-review-card,
+  #gemini-result-card .g-review-back,
+  #gemini-result-card .g-review-progress-bar {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 .g-floating-history-item {

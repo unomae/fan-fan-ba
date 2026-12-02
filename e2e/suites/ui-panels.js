@@ -220,6 +220,37 @@ module.exports = {
         `vault/folder 未設定（${JSON.stringify(cfg)}）／按前 ${pre}／按後「${label}」／有寫進單字本=${!!saved}`);
     } catch (e) { rec.fail('T8 未設定 vault → 停在「已收藏」不謊報匯出', 'EXCEPTION ' + e.message); }
 
+    // ── T10：單字本分頁在矮視窗不超出畫面（2026-12-02 驗收抓到：1280x700 底部超出 256px、清單捲不到底）──
+    try {
+      const now = Date.now();
+      const items = {};
+      for (let i = 0; i < 24; i++) {
+        const id = `en:tall${String(i).padStart(2, '0')}`;
+        items[id] = { id, word: `tall${String(i).padStart(2, '0')}`, count: 1, status: i % 3 ? 'learning' : 'known',
+          translations: ['高'], definition: 'a word used to make the list long enough to scroll',
+          createdAt: new Date(now - i * 36e5).toISOString(), lastSeenAt: new Date(now - i * 36e5).toISOString(),
+          nextReviewAt: new Date(now + (i % 2 ? -1 : 1) * 864e5).toISOString() };
+      }
+      await H.seed(opt, items);
+      const web = await s.newPage('/plain', { width: 1280, height: 700 });
+      await H.openVocabPanel(web);
+      await web.waitForTimeout(400);
+      const m = await web.evaluate(() => {
+        const card = document.getElementById('gemini-result-card').getBoundingClientRect();
+        const list = document.querySelector('.g-vocab-panel-list');
+        list.scrollTop = list.scrollHeight;
+        const rows = list.querySelectorAll('.g-vocab-panel-item');
+        const last = rows[rows.length - 1]?.getBoundingClientRect();
+        return { top: Math.round(card.top), bottom: Math.round(card.bottom), vh: window.innerHeight,
+          rows: rows.length, lastBottom: last ? Math.round(last.bottom) : null };
+      });
+      await s.shot(web, 'ui-T10-vocab-short-viewport');
+      await web.close();
+      rec.pass('T10 單字本分頁在矮視窗不超出畫面',
+        m.rows === 24 && m.top >= 0 && m.bottom <= m.vh && m.lastBottom !== null && m.lastBottom <= m.vh,
+        `視窗 1280x${m.vh}／卡片 top ${m.top}、bottom ${m.bottom}／清單 ${m.rows} 筆，捲到底後最後一筆 bottom ${m.lastBottom}`);
+    } catch (e) { rec.fail('T10 單字本分頁在矮視窗不超出畫面', 'EXCEPTION ' + e.message); }
+
     // ── T9：單字本「已匯出」badge ──
     try {
       await H.seed(opt, {
