@@ -46,7 +46,10 @@ async function loadOptions({ local = {}, sync = {}, hash = '' } = {}) {
   return options;
 }
 
-const tile = name => document.querySelector(`.settings-tab.tile[data-panel="${name}"]`);
+// 側欄的分類按鈕（2026-12-02 起取代總覽卡片，仍是 .settings-tab[data-panel]）
+const tile = name => document.querySelector(`.settings-tab[data-panel="${name}"]`);
+const overviewRow = name => document.querySelector(`.overview-row[data-go-panel="${name}"]`);
+const currentItems = () => [...document.querySelectorAll('#settingsSidebar [aria-current]')];
 const panel = name => document.querySelector(`.settings-panel[data-panel-content="${name}"]`);
 const overviewShown = () => !$('settingsOverview').hidden && $('settingsDetail').hidden;
 const visiblePanels = () => [...document.querySelectorAll('.settings-panel[data-panel-content]')]
@@ -63,24 +66,35 @@ beforeEach(() => {
 });
 
 describe('總覽與詳細頁切換', () => {
-  it('打開設定先看到總覽；每個分類都有一張卡片', async () => {
+  it('打開設定先看到總覽；側欄與總覽狀態列每個分類各一個，側欄「總覽」標為目前位置', async () => {
     await loadOptions();
     expect(overviewShown()).toBe(true);
-    const tiles = [...document.querySelectorAll('.settings-tab.tile')].map(item => item.dataset.panel).sort();
+    const tabs = [...document.querySelectorAll('.settings-tab[data-panel]')].map(item => item.dataset.panel).sort();
+    const rows = [...document.querySelectorAll('.overview-row[data-go-panel]')].map(item => item.dataset.goPanel).sort();
     const panels = [...document.querySelectorAll('.settings-panel[data-panel-content]')].map(item => item.dataset.panelContent).sort();
-    expect(tiles).toEqual(panels);
-    expect(tiles).toHaveLength(9);
+    expect(tabs).toEqual(panels);
+    expect(rows).toEqual(panels);
+    expect(tabs).toHaveLength(9);
+    // 分類按鈕都在側欄裡；「總覽」不是分類，不帶 data-panel
+    expect(document.querySelectorAll('#settingsSidebar .settings-tab[data-panel]')).toHaveLength(9);
+    expect($('btnSettingsHome').hasAttribute('data-panel')).toBe(false);
+    expect(currentItems()).toEqual([$('btnSettingsHome')]);
+    expect(document.querySelector('.settings-shell').classList.contains('is-detail')).toBe(false);
   });
 
-  it('每個分類的標題跟總覽卡片名稱一致', async () => {
+  it('每個分類的標題跟側欄名稱一致；狀態點的文字不混進名稱', async () => {
     await loadOptions();
+    await options.renderSettingsOverview();
+    // 先確認狀態點真的寫了給輔助科技的文字，才驗得到「不混進名稱」
+    expect(document.querySelector('[data-dot-for="model"]').textContent).toMatch(/狀態/);
+    expect(options.settingsPanelTitle('model')).toBe('模型與金鑰');
     document.querySelectorAll('.settings-tab[data-panel]').forEach(item => {
       const heading = document.querySelector(`[data-panel-content="${item.dataset.panel}"] h2`);
       expect(heading.textContent).toBe(options.settingsPanelTitle(item.dataset.panel));
     });
   });
 
-  it('點卡片進詳細頁：只顯示該分類、網址帶 #分類', async () => {
+  it('點側欄進詳細頁：只顯示該分類、網址帶 #分類', async () => {
     await loadOptions();
     tile('glossary').click();
     expect($('settingsOverview').hidden).toBe(true);
@@ -88,6 +102,30 @@ describe('總覽與詳細頁切換', () => {
     expect(visiblePanels()).toEqual(['glossary']);
     expect(location.hash).toBe('#glossary');
     expect(tile('glossary').getAttribute('aria-current')).toBe('true');
+    expect(document.querySelector('.settings-shell').classList.contains('is-detail')).toBe(true);
+  });
+
+  it('點側欄直接換分類：只顯示該分類、網址 #分類 跟著變、aria-current 只在一顆上', async () => {
+    await loadOptions();
+    tile('language').click();
+    tile('cloud').click();
+    expect(visiblePanels()).toEqual(['cloud']);
+    expect(location.hash).toBe('#cloud');
+    expect(currentItems()).toEqual([tile('cloud')]);
+    expect(tile('language').classList.contains('is-active')).toBe(false);
+
+    $('btnSettingsHome').click();
+    expect(overviewShown()).toBe(true);
+    expect(location.hash).toBe('');
+    expect(currentItems()).toEqual([$('btnSettingsHome')]);
+  });
+
+  it('總覽狀態列按下去會跳到該分類', async () => {
+    await loadOptions();
+    overviewRow('obsidian').click();
+    expect(visiblePanels()).toEqual(['obsidian']);
+    expect(location.hash).toBe('#obsidian');
+    expect(currentItems()).toEqual([tile('obsidian')]);
   });
 
   it('「儲存設定」只出現在要靠它存檔的分類', async () => {
@@ -102,14 +140,27 @@ describe('總覽與詳細頁切換', () => {
     }
   });
 
-  it('「← 總覽」回到總覽、清掉網址的 #，焦點回到剛才那張卡片', async () => {
+  it('窄螢幕（側欄不顯示）從詳細頁回總覽：焦點回到同一分類的總覽狀態列', async () => {
     await loadOptions();
+    tile('backup').click();
+    // jsdom 沒有版面；明確模擬側欄那顆沒有版面框（display: none）
+    tile('backup').getClientRects = () => [];
+    $('btnBackToOverview').click();
+    expect(overviewShown()).toBe(true);
+    expect(document.activeElement).toBe(overviewRow('backup'));
+  });
+
+  it('「← 總覽」回到總覽、清掉網址的 #，焦點回到剛才那個分類按鈕', async () => {
+    await loadOptions();
+    // 寬螢幕：側欄那顆看得到
+    tile('backup').getClientRects = () => [{ width: 180, height: 36 }];
     tile('backup').click();
     $('btnBackToOverview').click();
     expect(overviewShown()).toBe(true);
     expect(location.hash).toBe('');
     expect(document.activeElement).toBe(tile('backup'));
     expect(document.querySelector('.settings-tab.is-active')).toBeNull();
+    expect(document.querySelector('.settings-shell').classList.contains('is-detail')).toBe(false);
   });
 
   it('網址帶 #分類 直接開到該分類；看不懂的 # 回總覽', async () => {
@@ -304,6 +355,28 @@ describe('未儲存提示', () => {
     expect($('saveState').textContent).toBe('');
   });
 
+  it('未儲存的分類在側欄有標記，換分類不擋，儲存成功後消失', async () => {
+    await loadOptions({ local: { groqApiKey: 'gsk_dummy' }, sync: { model: 'groq:openai/gpt-oss-120b' } });
+    const mark = name => document.querySelector(`[data-unsaved-for="${name}"]`);
+    expect(mark('language').hidden).toBe(true);
+    tile('language').click();
+    edit('targetLanguage', 'ja');
+    expect(mark('language').hidden).toBe(false);
+    expect(mark('language').textContent).toBe('未儲存');
+    expect(mark('obsidian').hidden).toBe(true);
+    // 標記不算進分類名稱
+    expect(options.settingsPanelTitle('language')).toBe('語言與朗讀');
+
+    tile('obsidian').click();
+    expect(visiblePanels()).toEqual(['obsidian']);
+    expect(mark('language').hidden).toBe(false);
+
+    $('btnSave').click();
+    for (let i = 0; i < 10; i++) await flush();
+    expect($('status').textContent).toMatch(/設定已儲存/);
+    expect(mark('language').hidden).toBe(true);
+  });
+
   it('存檔被擋下（清空已存金鑰又不移除）時提示留著', async () => {
     // 2026-11-07 起：沒存過金鑰不再跳移除確認；要擋下存檔得是「已存金鑰被清空＋按取消」
     await loadOptions({ local: { groqApiKey: 'gsk_dummy' }, sync: { model: 'groq:openai/gpt-oss-120b' } });
@@ -351,6 +424,26 @@ describe('說明精簡後的欄位狀態', () => {
     $('customApiKey').value = 'k';
     $('customApiKey').dispatchEvent(new Event('input', { bubbles: true }));
     expect(keyState('custom').textContent).toBe('已填');
+  });
+
+  it('自訂端點收在「進階」：沒存過網址時收合，已填自訂端點網址時 details 預設展開', async () => {
+    await loadOptions();
+    expect($('customEndpointCard').tagName).toBe('DETAILS');
+    expect($('customEndpointCard').open).toBe(false);
+    expect($('customEndpointCard').querySelector('summary').textContent).toMatch(/^進階：自訂端點/);
+
+    await loadOptions({ sync: { customApiBase: 'https://example.com/v1', customModelName: 'm' } });
+    expect($('customApiBase').value).toBe('https://example.com/v1');
+    expect($('customEndpointCard').open).toBe(true);
+  });
+
+  it('搜尋命中自訂端點的欄位時展開進階區塊', async () => {
+    await loadOptions();
+    const entry = options.searchSettings('API 網址').find(item => item.target === document.querySelector('label[for="customApiBase"]'));
+    expect(entry).toBeTruthy();
+    options.jumpToSettingsSearchResult(entry);
+    expect($('customEndpointCard').open).toBe(true);
+    expect(document.activeElement).toBe($('customApiBase'));
   });
 
   it('備份密碼欄只在勾選加密匯出時出現', async () => {

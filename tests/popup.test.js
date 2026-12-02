@@ -1,12 +1,30 @@
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const readRepoFile = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+
 describe('Popup module', () => {
   beforeAll(() => {
     document.body.innerHTML = `
-      <div id="modelList"></div>
+      <section id="vocabSummary">
+        <p id="summaryDate"></p><p id="summaryTitle">讀取中…</p><p id="summarySub"></p>
+        <div id="summaryChart" role="img" hidden></div>
+      </section>
+      <button id="openLibrary" disabled>單字本</button>
+      <button id="pdfToggle" aria-expanded="false" aria-controls="pdfOptions"></button>
+      <div id="pdfOptions" hidden><button id="openCurrentPdf"></button><button id="openLocalPdf"></button></div>
+      <p id="pdfPopupStatus" hidden></p>
+      <span id="currentModelName"></span>
+      <button id="toggleModelList" aria-expanded="false" aria-controls="modelList"></button>
+      <div id="modelList" hidden></div>
       <div id="keyAlert" hidden><span id="keyAlertText"></span><button id="keyAlertAction"></button></div>
       <button id="openOptions"></button>
       <div id="shortcutList"></div>
       <button id="openShortcuts"></button>
     `;
+    // popup.html 以 <script src="content/vocabulary.js"> 載入同一份檔；測試照樣把真檔的 summarizeVocabulary 放到全域
+    global.summarizeVocabulary = new Function(`${readRepoFile('content/vocabulary.js')}\nreturn summarizeVocabulary;`)();
     global.popupModule = require('../popup');
   });
 
@@ -168,6 +186,342 @@ describe('Popup module', () => {
     it('「變更快捷鍵」用 tabs.create 開 chrome://extensions/shortcuts', () => {
       document.getElementById('openShortcuts').click();
       expect(chrome.tabs.create).toHaveBeenCalledWith({ url: 'chrome://extensions/shortcuts' });
+    });
+  });
+
+  // ── 今日摘要（4-2）──────────────────────────────────
+  // 台北時間 2026-12-02（星期三）中午；近 7 天是 11-26（四）到 12-02（三）
+  const NOW = Date.parse('2026-12-02T04:00:00.000Z');
+  const PAST = '2026-11-30T00:00:00.000Z';
+  const FUTURE = '2026-12-20T00:00:00.000Z';
+  const word = (id, date, nextReviewAt) => ({
+    id, word: id, status: 'learning', createdAt: `${date}T04:00:00.000Z`, nextReviewAt
+  });
+  // 今天 4 個（2 個到期）、12-01 兩個、11-29 一個、週外一個（到期）→ today 4、due 3、week [0,0,0,1,0,2,4]
+  const SAMPLE = [
+    word('a', '2026-12-02', PAST), word('b', '2026-12-02', PAST),
+    word('c', '2026-12-02', FUTURE), word('d', '2026-12-02', FUTURE),
+    word('e', '2026-12-01', FUTURE), word('f', '2026-12-01', FUTURE),
+    word('g', '2026-11-29', FUTURE), word('h', '2026-11-20', PAST)
+  ];
+  const summaryText = () => document.getElementById('vocabSummary').textContent;
+  const text = id => document.getElementById(id).textContent;
+  const bars = () => [...document.querySelectorAll('#summaryChart .summary-bar')];
+  const loadSummary = async response => {
+    chrome.runtime.sendMessage.mockReset();
+    if (response instanceof Error) chrome.runtime.sendMessage.mockRejectedValue(response);
+    else chrome.runtime.sendMessage.mockResolvedValue(response);
+    return global.popupModule.loadPopupVocabSummary(NOW);
+  };
+
+  describe('今日摘要', () => {
+    it('有資料：日期、今天收幾個、幾個待複習，向背景讀 list', async () => {
+      await loadSummary({ ok: true, items: SAMPLE });
+      expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: 'VOCABULARY_STORE', action: 'list' });
+      expect(text('summaryDate')).toBe('12 月 2 日 星期三');
+      expect(text('summaryTitle')).toBe('今天收了 4 個字');
+      expect(text('summarySub')).toBe('3 個等你複習');
+    });
+
+    it('長條高度跟數量成比例，最大值滿高、0 留 2px，今天那根有標記', async () => {
+      await loadSummary({ ok: true, items: SAMPLE });
+      const chart = document.getElementById('summaryChart');
+      expect(chart.hidden).toBe(false);
+      expect(chart.getAttribute('role')).toBe('img');
+      expect(chart.getAttribute('aria-label')).toBe('近 7 天新收單字：共 7 個，今天 4 個');
+      expect(bars().map(bar => bar.style.height)).toEqual(['2px', '2px', '2px', '9px', '2px', '18px', '36px']);
+      expect(bars().map(bar => bar.classList.contains('is-today'))).toEqual([false, false, false, false, false, false, true]);
+      expect([...chart.querySelectorAll('.summary-day')].map(el => el.textContent)).toEqual(['四', '五', '六', '日', '一', '二', '三']);
+      expect(bars()[3].getAttribute('aria-label')).toBe('星期日，1 個');
+      expect(bars()[3].title).toBe('星期日，1 個');
+    });
+
+    it('今天沒收、沒有到期：換成對應文案；近 7 天全 0 不畫圖', async () => {
+      await loadSummary({ ok: true, items: [word('old', '2026-11-01', FUTURE)] });
+      expect(text('summaryTitle')).toBe('今天還沒收新的字');
+      expect(text('summarySub')).toBe('沒有待複習的字');
+      expect(document.getElementById('summaryChart').hidden).toBe(true);
+      expect(bars()).toHaveLength(0);
+    });
+
+    it('空單字本：說明怎麼收，不畫圖', async () => {
+      await loadSummary({ ok: true, items: [] });
+      expect(text('summaryTitle')).toBe('還沒有收藏單字');
+      expect(text('summarySub')).toContain('「收藏」');
+      expect(document.getElementById('summaryChart').hidden).toBe(true);
+    });
+
+    it.each([
+      ['訊息 reject', new Error('no receiver')],
+      ['ok 不是 true', { ok: false, error: '請求來源不正確' }],
+      ['沒有回應', undefined]
+    ])('讀取失敗（%s）：顯示讀不到，摘要區沒有任何數字', async (_label, response) => {
+      await loadSummary({ ok: true, items: SAMPLE });
+      await loadSummary(response);
+      expect(text('summaryTitle')).toBe('單字資料暫時讀不到');
+      expect(summaryText()).not.toMatch(/\d/);
+      expect(document.getElementById('summaryChart').hidden).toBe(true);
+    });
+
+    it('sendMessage 同步丟例外也當讀取失敗', async () => {
+      chrome.runtime.sendMessage.mockReset().mockImplementation(() => { throw new Error('context invalidated'); });
+      await global.popupModule.loadPopupVocabSummary(NOW);
+      expect(text('summaryTitle')).toBe('單字資料暫時讀不到');
+    });
+
+    it('讀取中：只顯示讀取中，沒有數字', () => {
+      global.popupModule.renderVocabSummary({ status: 'loading' });
+      expect(text('summaryTitle')).toBe('讀取中…');
+      expect(summaryText()).not.toMatch(/\d/);
+    });
+  });
+
+  // ── 模型收合列（4-1）────────────────────────────────
+  describe('模型收合列', () => {
+    const list = () => document.getElementById('modelList');
+    const toggle = () => document.getElementById('toggleModelList');
+    const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+
+    it('預設收合，列上顯示目前模型名稱；按「更換」展開', () => {
+      global.popupModule.renderModels('groq:openai/gpt-oss-120b');
+      global.popupModule.setModelListExpanded(false);
+      expect(list().hidden).toBe(true);
+      expect(toggle().getAttribute('aria-expanded')).toBe('false');
+      expect(text('currentModelName')).toBe(global.popupModule.MODELS[0].name);
+      toggle().click();
+      expect(list().hidden).toBe(false);
+      expect(toggle().getAttribute('aria-expanded')).toBe('true');
+      expect(list().querySelector('[aria-checked="true"]')).not.toBeNull();
+    });
+
+    it('選完自動收起，名稱跟著更新', async () => {
+      global.popupModule.renderModels('groq:openai/gpt-oss-120b');
+      toggle().click();
+      const target = global.popupModule.MODELS[1];
+      const item = [...list().querySelectorAll('.model-item')]
+        .find(el => el.querySelector('.model-name').textContent === target.name);
+      item.click();
+      await flush();
+      expect(chrome.storage.sync.set).toHaveBeenCalledWith({ model: target.id }, expect.any(Function));
+      expect(list().hidden).toBe(true);
+      expect(toggle().getAttribute('aria-expanded')).toBe('false');
+      expect(text('currentModelName')).toBe(target.name);
+      expect(item.getAttribute('aria-checked')).toBe('true');
+    });
+  });
+
+  // ── 開 PDF 收合（4-1）───────────────────────────────
+  describe('開 PDF', () => {
+    it('預設收合，展開後兩個選項可按', async () => {
+      const toggle = document.getElementById('pdfToggle');
+      const options = document.getElementById('pdfOptions');
+      global.popupModule.setPdfOptionsExpanded(false);
+      expect(options.hidden).toBe(true);
+      toggle.click();
+      expect(options.hidden).toBe(false);
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+
+      chrome.runtime.getURL = jest.fn(file => `chrome-extension://id/${file}`);
+      chrome.tabs.create.mockReset().mockResolvedValue({});
+      document.getElementById('openLocalPdf').click();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(chrome.tabs.create).toHaveBeenCalledWith({ url: 'chrome-extension://id/reader/pdf.html' });
+
+      chrome.tabs.query.mockReset().mockResolvedValue([{ id: 9 }]);
+      chrome.runtime.sendMessage.mockReset().mockResolvedValue({ ok: true });
+      document.getElementById('openCurrentPdf').click();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: 'OPEN_CURRENT_PDF', tabId: 9 });
+
+      toggle.click();
+      expect(options.hidden).toBe(true);
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    });
+  });
+
+  // ── 版面：全彈窗只有一顆實心主按鈕（4-1）────────────
+  describe('popup.html 版面', () => {
+    const html = readRepoFile('popup.html');
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+
+    it('只有「翻譯這一頁」是實心主按鈕', () => {
+      const primary = [...doc.querySelectorAll('.primary-button')];
+      expect(primary.map(el => el.id)).toEqual(['pageTranslationAction']);
+      // 實心綠底只能出現在 .primary-button 的規則裡
+      const css = [...doc.querySelectorAll('style')].map(el => el.textContent).join('\n');
+      const solidRules = css.split('}').filter(rule => /background:\s*var\(--accent-solid/.test(rule));
+      expect(solidRules.length).toBeGreaterThan(0);
+      solidRules.forEach(rule => expect(rule.split('{')[0]).toContain('.primary-button'));
+    });
+
+    it('PDF 與模型清單預設收合，展開鈕帶 aria-expanded／aria-controls', () => {
+      expect(doc.getElementById('pdfOptions').hidden).toBe(true);
+      expect(doc.getElementById('pdfToggle').getAttribute('aria-expanded')).toBe('false');
+      expect(doc.getElementById('modelList').hidden).toBe(true);
+      expect(doc.getElementById('modelList').getAttribute('role')).toBe('radiogroup');
+      expect(doc.getElementById('toggleModelList').getAttribute('aria-controls')).toBe('modelList');
+      expect(doc.getElementById('toggleModelList').getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('先載入 content/vocabulary.js 再載入 popup.js', () => {
+      const scripts = [...doc.querySelectorAll('script[src]')].map(el => el.getAttribute('src'));
+      expect(scripts.indexOf('content/vocabulary.js')).toBeGreaterThan(-1);
+      expect(scripts.indexOf('content/vocabulary.js')).toBeLessThan(scripts.indexOf('popup.js'));
+    });
+  });
+
+  // ── 「複習」鈕（4-3）────────────────────────────────
+  describe('複習鈕', () => {
+    const button = () => document.getElementById('openLibrary');
+    const idle = { documentKey: 'document-1', active: false };
+    let pageStatus;
+    let vocabResponse;
+    let libraryResponse;
+    let closeSpy;
+    const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+
+    beforeEach(() => {
+      document.body.insertAdjacentHTML('beforeend', `
+        <div id="libraryFixture">
+          <button id="pageTranslationAction" disabled></button>
+          <p id="pageTranslationRoute"></p><p id="pageTranslationStatus" role="status"></p>
+        </div>`);
+      pageStatus = idle;
+      vocabResponse = { ok: true, items: SAMPLE };
+      libraryResponse = { ok: true };
+      chrome.tabs.query.mockReset().mockResolvedValue([{ id: 7 }]);
+      chrome.runtime.sendMessage.mockReset().mockImplementation(async message =>
+        message.type === 'VOCABULARY_STORE' ? vocabResponse : { model: 'groq:openai/gpt-oss-120b' });
+      chrome.tabs.sendMessage.mockReset().mockImplementation(async (_tab, message) => {
+        if (message.action === 'status') {
+          if (pageStatus instanceof Error) throw pageStatus;
+          return pageStatus;
+        }
+        return message.action === 'open-library' ? libraryResponse : null;
+      });
+      closeSpy = jest.spyOn(window, 'close').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      closeSpy.mockRestore();
+      document.getElementById('libraryFixture').remove();
+    });
+
+    const prepare = async () => {
+      await global.popupModule.loadPopupVocabSummary(NOW);
+      await global.popupModule.refreshPopupPageTranslation();
+    };
+
+    it('有待複習：寫「複習 N」，按下開複習分頁並關掉彈窗', async () => {
+      await prepare();
+      expect(button().textContent).toBe('複習 3');
+      expect(button().disabled).toBe(false);
+      button().click();
+      await flush();
+      expect(chrome.tabs.sendMessage).toHaveBeenCalledWith(7,
+        { type: 'FFB_POPUP_PAGE', action: 'open-library', tab: 'review' }, { frameId: 0 });
+      expect(closeSpy).toHaveBeenCalled();
+    });
+
+    it('沒有待複習：寫「單字本」，開單字本分頁', async () => {
+      vocabResponse = { ok: true, items: [word('c', '2026-12-02', FUTURE)] };
+      await prepare();
+      expect(button().textContent).toBe('單字本');
+      button().click();
+      await flush();
+      expect(chrome.tabs.sendMessage).toHaveBeenCalledWith(7,
+        { type: 'FFB_POPUP_PAGE', action: 'open-library', tab: 'vocabulary' }, { frameId: 0 });
+      expect(closeSpy).toHaveBeenCalled();
+    });
+
+    it('內容腳本沒開成（回 ok:false）時不關彈窗，狀態文字說明', async () => {
+      libraryResponse = { ok: false, paused: true };
+      await prepare();
+      button().click();
+      await flush();
+      expect(closeSpy).not.toHaveBeenCalled();
+      expect(text('pageTranslationStatus')).toContain('無法在這個分頁開啟單字本');
+    });
+
+    it('目前分頁收不到訊息就停用，原因寫在主按鈕下方', async () => {
+      pageStatus = new Error('Could not establish connection');
+      await prepare();
+      expect(button().disabled).toBe(true);
+      expect(text('pageTranslationStatus')).toContain('目前無法在這個分頁翻譯');
+    });
+
+    it('網站已停用時停用', async () => {
+      pageStatus = { documentKey: 'document-1', paused: true };
+      await prepare();
+      expect(button().disabled).toBe(true);
+      expect(text('pageTranslationStatus')).toContain('停用');
+    });
+
+    it('單字本讀不到時寫「單字本」，仍可按', async () => {
+      vocabResponse = { ok: false };
+      await prepare();
+      expect(button().textContent).toBe('單字本');
+      expect(button().disabled).toBe(false);
+    });
+  });
+
+  // ── content/main.js 的 open-library（4-3）──────────
+  describe('content/main.js：FFB_POPUP_PAGE open-library', () => {
+    const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+
+    async function loadMain({ paused = false } = {}) {
+      const context = vm.createContext({
+        window, document, location, navigator, chrome, console, setTimeout, clearTimeout,
+        requestAnimationFrame: cb => cb(),
+        FanFanBaModels: {
+          DEFAULT_MODEL: 'gemini-3',
+          normalizeModel: model => model || 'gemini-3',
+          normalizeLanguage: value => value || 'zh-TW',
+          normalizeExplanationLanguage: value => value || 'target',
+          normalizeTtsLanguageMode: value => value || 'auto'
+        }
+      });
+      context.globalThis = context;
+      chrome.storage.local.get = jest.fn(async () => ({}));
+      chrome.runtime.onMessage.addListener.mockClear();
+      ['content/site-policy.js', 'content/state.js', 'content/main.js']
+        .forEach(file => vm.runInContext(readRepoFile(file), context, { filename: file }));
+      const listener = chrome.runtime.onMessage.addListener.mock.calls.at(-1)[0];
+      context.showFloatingLibraryPanel = jest.fn(async () => {});
+      // 等網站設定讀完（它會覆寫 fanFanBaPaused），再設定這次要測的停用狀態
+      await flush();
+      vm.runInContext(`fanFanBaPaused = ${paused};`, context);
+      return { context, listener };
+    }
+
+    const send = async (listener, message) => {
+      const sendResponse = jest.fn();
+      const sender = { id: chrome.runtime.id, url: chrome.runtime.getURL('popup.html') };
+      const keepOpen = listener({ type: 'FFB_POPUP_PAGE', action: 'open-library', ...message }, sender, sendResponse);
+      await flush();
+      return { keepOpen, sendResponse };
+    };
+
+    it('tab 為 review 時開複習分頁並回 ok', async () => {
+      const { context, listener } = await loadMain();
+      const { keepOpen, sendResponse } = await send(listener, { tab: 'review' });
+      expect(keepOpen).toBe(true);
+      expect(context.showFloatingLibraryPanel).toHaveBeenCalledWith('review');
+      expect(sendResponse).toHaveBeenCalledWith({ ok: true });
+    });
+
+    it('tab 亂填一律當 vocabulary', async () => {
+      const { context, listener } = await loadMain();
+      await send(listener, { tab: 'history' });
+      await send(listener, { tab: '<img src=x>' });
+      expect(context.showFloatingLibraryPanel.mock.calls).toEqual([['vocabulary'], ['vocabulary']]);
+    });
+
+    it('網站已停用時不開面板，回 ok:false', async () => {
+      const { context, listener } = await loadMain({ paused: true });
+      const { sendResponse } = await send(listener, { tab: 'review' });
+      expect(context.showFloatingLibraryPanel).not.toHaveBeenCalled();
+      expect(sendResponse).toHaveBeenCalledWith({ ok: false, paused: true });
     });
   });
 });

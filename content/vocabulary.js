@@ -447,6 +447,59 @@ function isVocabularyItemFromToday(item) {
   return formatVocabularyDate(date) === formatVocabularyDate(new Date());
 }
 
+// 單字本摘要（面板三格數字、popup 共用）：純函式，不碰 DOM、不讀其他內容腳本狀態。
+// 一次走訪算完全部欄位；due 跟「今日複習」同一判準（buildVocabularyReviewQueueItem），但不受 50 筆上限影響；
+// learning／known 跟清單篩選同一判準（非 known 都算還不熟）；today 跟 isVocabularyItemFromToday 一致
+//（createdAt，沒有就 lastSeenAt）；week 只看 createdAt，沒有 createdAt 的舊資料不計入任何一天。
+// 日期一律以 Asia/Taipei 切日（同 formatVocabularyDate）。
+const VOCABULARY_DATE_KEY_FORMAT = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Asia/Taipei',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit'
+});
+
+function formatVocabularyDateKey(date) {
+  const parts = VOCABULARY_DATE_KEY_FORMAT.formatToParts(date);
+  const get = type => parts.find(part => part.type === type)?.value || '';
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
+function summarizeVocabulary(items, now = Date.now()) {
+  const nowDate = new Date(now);
+  const nowMs = nowDate.getTime();
+  const todayKey = formatVocabularyDateKey(nowDate);
+  // 由舊到新 7 天，最後一格是今天；台北不實施夏令時間，往回減 24 小時即是前一天
+  const week = [];
+  const weekIndex = new Map();
+  for (let offset = 6; offset >= 0; offset -= 1) {
+    const date = formatVocabularyDateKey(new Date(nowMs - offset * VOCABULARY_DAY_MS));
+    weekIndex.set(date, week.length);
+    week.push({ date, count: 0 });
+  }
+
+  const summary = { total: 0, due: 0, learning: 0, known: 0, today: 0, week };
+  for (const item of Array.isArray(items) ? items : []) {
+    if (!item || typeof item !== 'object') continue;
+    summary.total += 1;
+    if (item.status === 'known') summary.known += 1;
+    else summary.learning += 1;
+    if (buildVocabularyReviewQueueItem(item, nowDate)?.due) summary.due += 1;
+
+    const todayTime = new Date(item.createdAt || item.lastSeenAt || 0);
+    if (!Number.isNaN(todayTime.getTime()) && formatVocabularyDateKey(todayTime) === todayKey) summary.today += 1;
+
+    if (item.createdAt) {
+      const created = new Date(item.createdAt);
+      if (!Number.isNaN(created.getTime())) {
+        const index = weekIndex.get(formatVocabularyDateKey(created));
+        if (index !== undefined) week[index].count += 1;
+      }
+    }
+  }
+  return summary;
+}
+
 function formatVocabularyDate(date) {
   return date.toLocaleDateString('zh-TW', {
     timeZone: 'Asia/Taipei',

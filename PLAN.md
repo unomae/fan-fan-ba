@@ -8,9 +8,9 @@
 
 | 項目 | 狀態 |
 |------|------|
-| 版本 | v1.11.1（package.json；尚未發布到 Chrome Web Store） |
+| 版本 | v1.12.0（package.json；尚未發布到 Chrome Web Store） |
 | 自動化單元測試 | 全綠，數字以 `npm test` 輸出為準、文件不記（涵蓋設定頁總覽與未儲存提示、模型清冊完整性鎖、錯誤碼型別回歸、字典例句加粗、快捷鍵／右鍵選單分派、結果卡單次模型與自訂端點、自訂動作資料層與內建 prompt 逐字比對、自訂動作三種版面與串流、設定頁動作編輯器、工具列更多動作選單、各功能模型對照表、長難句分析、寫作批改、設定頁搜尋與新功能標籤、術語表（含多分頁同步）、模型比較、單字卡四級評分） |
-| e2e | `npm run e2e`：Playwright 驅動真 Chrome ＋ 真擴充，45 案＝41 PASS / 0 FAIL / 4 PARTIAL（2026-10-23，首次確認測到現行 service worker；改 code 先 `npm run package`，啟動時自動比對建置指紋） |
+| e2e | `npm run e2e`：Playwright 驅動真 Chrome ＋ 真擴充，49 案＝45 PASS / 0 FAIL / 4 PARTIAL（2026-12-03，macOS，分支 `feat/ui-restructure`；改 code 先 `npm run package`，啟動時自動比對建置指紋） |
 | 手動 QA | 全表 72/78（2026-11-24）；剩 6 項＝Tier 4 的 3 格（都需 KAKA；Cloud Sync 歸上架時再開）加 Tier 5 送審 3 項（見 `MANUAL-QA.md` 執行順序節） |
 | 上架 | **2026-09-20 裁決：暫緩送審，先做功能**；2026-11-24 上架專屬兩項移到「上架時再開」段。Chrome Web Store 仍是 release checkpoint |
 | 2026-08-26 全面審查 | 四路平行審查完成：code（30+ 項）、UI/UX（30 項）、流程（A1-A6＋B1-B5）；總評＝工程底子前段班，上架 blocker 集中在安全 P1×2、a11y、上架材料 |
@@ -29,6 +29,15 @@
     - **Alt+T 後的 popup 按鈕**（`a986292`）：11-25 已在 Chrome for Testing 158 操作真 popup，單段成功後按「翻譯這一頁」會翻其他段落；固定回應與真模型的結果見 `MANUAL-QA.md`〈第 3、7 項補驗〉。
     - 全過才搬 `CHANGELOG.md`；證據等級與每格結果見 `MANUAL-QA.md`〈2026-11-20 Tier 3／4 補驗〉。
   - **詳情**：`MANUAL-QA.md`；`scripts/check-models.js`
+
+### 介面與操作體驗
+
+- **8. 介面重構（2026-12）**〔待人驗〕
+
+  - **目的**：設定頁換分類少一步、popup 先看到今天的學習狀況、單字本複習一次一張卡；配色不動。
+  - **現況**：14 片完成，待人驗後併回 master。分支 `feat/ui-restructure`，版號 v1.12.0。2026-12-03 量測（macOS）：jest 57 suites／1017 tests 全過；e2e 49 案＝45 PASS／0 FAIL／4 PARTIAL（PARTIAL 同改版前）。Windows 尚未重跑全量 e2e。
+  - **接續**：KAKA 照 `MANUAL-QA.md`〈2026-12 介面重構（v1.12.0）〉人驗 → 併回 master → 完成項搬 `CHANGELOG.md`。
+  - **詳情**：`CHANGELOG.md` 2026-12-03；`design.md` §1.5、§8 與浮層 UI 節；`MANUAL-QA.md`〈2026-12 介面重構（v1.12.0）〉
 
 ### 內建翻譯 provider
 
@@ -75,7 +84,7 @@
 
 > 2026-11-24 KAKA：還沒要上架，下列各項先移出「下一步」，看板不再列為待辦。決定上架時整段搬回「下一步」，依序做完再送審。
 
-- **1. Sprint 1 上架 blocker**：只剩 1280×800 商店截圖（需人工）；商店小圖 `screenshots/promo-small.png` 已於 2026-11-19 把「・」改成頓號，上架時要重新上傳（大圖不用）。詳情：`MANUAL-QA.md`；`TESTING.md`
+- **1. Sprint 1 上架 blocker**：只剩 1280×800 商店截圖（需人工）；商店小圖 `screenshots/promo-small.png` 已於 2026-11-19 把「・」改成頓號，上架時要重新上傳（大圖不用）。商店截圖與宣傳圖要用 v1.12.0 的新版介面重拍（設定頁、popup、單字本面板、歡迎頁、「⋯」選單都改了）。詳情：`MANUAL-QA.md`；`TESTING.md`
 - **4. Tier 5 送審前 gating**：KAKA 進 Google Cloud Console 確認正式 OAuth client_id（T7），再依 `STORE-SUBMISSION.md` 打包送審，最後核對 Tier 5 那 3 項。詳情：`STORE-SUBMISSION.md`
 - **§7 Cloud Sync 登入同步**（MANUAL-QA Tier 4，11-24 從第 3 項移來）：需 Google 帳號登入驗雲端同步；「hover 設定」那半已於 `5f4c193` 隨按鈕移除，只剩這半。建議跟上面的正式 OAuth client_id 確認排在一起做。詳情：`MANUAL-QA.md` §7
 
@@ -85,7 +94,7 @@
 npm test                                  # Jest 30 + jsdom（要覆蓋率加 --coverage）
 npx jest --testPathIgnorePatterns '<rootDir>/\.claude/'   # 主樹取值用（要錨定 <rootDir>，Git Bash 會把 / 開頭的參數改寫成路徑）
 npm run package                           # 產 dist/pkg + zip（e2e / 載入前必跑）
-npm run e2e                               # Playwright 真 Chrome 45 案
+npm run e2e                               # Playwright 真 Chrome 49 案
 npm run check-models                      # OpenRouter 模型下架對賬（免 key；0=通過 1=有下架 2=未檢）
 node scripts/check-models.js --selftest    # 對賬邏輯自測，期望 SELFTEST 7/7 PASS
 ```

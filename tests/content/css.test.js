@@ -123,6 +123,39 @@ describe('content CSS UI safeguards', () => {
     expect(css).not.toMatch(/\.ffb-ball-menu \{[^}]*overflow:\s*hidden/);
   });
 
+  it('keeps the vocabulary panel search on its own full-width row and collapsed menus truly hidden', () => {
+    // 舊版搜尋欄跟八顆篩選鈕擠同一列（grid minmax(0,1fr) auto），24 筆時只剩 22px 寬
+    expect(css).not.toMatch(/\.g-vocab-panel-toolbar \{[^}]*grid-template-columns/);
+    expect(css).toMatch(/\.g-vocab-search \{[^}]*width: 100% !important;/);
+    expect(css).toMatch(/\.g-vocab-stats \{[^}]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\) !important;/);
+    // .g-vocab-menu 設了 display:flex !important，沒有這條 [hidden] 會失效、收合的選單照樣露出來
+    expect(css).toMatch(/\.g-vocab-menu\[hidden\] \{[^}]*display: none !important;/);
+  });
+
+  it('caps the borrowed result card at the viewport height and lets the vocabulary list shrink instead', () => {
+    // 2026-12-02 實測：切到單字本分頁後卡片 682px，1280x700 時底部超出視窗 256px、清單捲不到底
+    // 清單上限由 JS 依視窗量好寫上；CSS 只留保險，且掛在 JS 切換的 class 上
+    expect(css).toMatch(/#gemini-result-card\.g-rc-library \{[^}]*max-height: calc\(100vh - 16px\) !important;/);
+    expect(css).toMatch(/#gemini-result-card\.g-rc-library > \.g-rc-body \{[^}]*min-height: 0 !important;[^}]*overflow-y: auto !important;/);
+  });
+
+  it('keeps 5,000-row vocabulary lists cheap to restyle and lay out', () => {
+    // 2026-12-02 實測：:has() 判定加上 flex 鏈讓 5,000 筆的「切狀態」從 1.1 秒變 4.9 秒
+    expect(css.replace(/\/\*[\s\S]*?\*\//g, '')).not.toContain(':has(');
+    // content-visibility:auto 實測反而更糟：捲到底再點第一列時，清單攔下點擊（e2e 逾時），切狀態 2.4–11.5 秒
+    expect(css).not.toMatch(/\.g-vocab-panel-item \{[^}]*content-visibility/);
+  });
+
+  it('styles the library tabs and review card with visible focus and reduced-motion fallbacks', () => {
+    expect(css).toContain('.g-floating-tab[aria-selected="true"]');
+    expect(css).toContain('.g-floating-tab:focus-visible');
+    expect(css).toContain('.g-review-card:focus-visible');
+    expect(css).toContain('.g-review-grade:focus-visible');
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*#gemini-result-card \.g-review-card,\s*#gemini-result-card \.g-review-back,\s*#gemini-result-card \.g-review-progress-bar \{\s*animation: none !important;\s*transition: none !important;/);
+    // 中繼畫面拿掉後，它的樣式一起移除
+    expect(css).not.toContain('.g-floating-library-item');
+  });
+
   it('does not inject the removed paragraph hover translate button', () => {
     expect(css).not.toContain('.ffb-single-translate-btn');
   });

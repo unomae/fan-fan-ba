@@ -1,5 +1,11 @@
 // Onboarding checklist（2026-09-13）。step 1／2 自動偵測、step 3 使用者自己勾，
 // 三者的完成狀態與「切回分頁會重新偵測」都在這裡鎖住。
+// 2026-12-02 起 DOM 直接用真的 welcome.html（拿掉 <script>），新加的進度、動作鈕、
+// 快捷鍵表才不會因為手寫 fixture 跟頁面不同步而假綠。
+const fs = require('fs');
+const path = require('path');
+const WELCOME_HTML = fs.readFileSync(path.join(__dirname, '..', 'welcome.html'), 'utf8');
+
 describe('Welcome module', () => {
   let localStore;
 
@@ -26,19 +32,32 @@ describe('Welcome module', () => {
   }
 
   function setupDom() {
-    document.body.innerHTML = `
-      <button id="btnSettings"></button>
-      <button id="btnClose"></button>
-      <div class="step" data-step="apikey">
-        <h3><span class="step-state" data-step-state>檢查中…</span></h3>
-      </div>
-      <div class="step" data-step="firstuse">
-        <h3><span class="step-state" data-step-state>檢查中…</span></h3>
-      </div>
-      <div class="step" data-step="obsidian">
-        <h3><button class="step-state is-toggle" data-step-state data-step-toggle>標記完成</button></h3>
-      </div>
-    `;
+    const parsed = new DOMParser().parseFromString(WELCOME_HTML, 'text/html');
+    parsed.querySelectorAll('script').forEach(script => script.remove());
+    document.body.innerHTML = parsed.body.innerHTML;
+  }
+
+  function progress() {
+    const bar = document.getElementById('progressBar');
+    return {
+      text: document.getElementById('progressText').textContent,
+      now: bar.getAttribute('aria-valuenow'),
+      min: bar.getAttribute('aria-valuemin'),
+      max: bar.getAttribute('aria-valuemax')
+    };
+  }
+
+  // 快捷鍵表的「目前綁定」欄：回傳表頭是否顯示，以及每列（命令名 → 文字、是否隱藏）
+  function shortcutColumn() {
+    const header = document.querySelector('[data-shortcut-current-col]');
+    const cells = Object.fromEntries([...document.querySelectorAll('[data-shortcut-current]')]
+      .map(cell => [cell.dataset.shortcutCurrent, { text: cell.textContent, hidden: cell.hidden }]));
+    return { headerHidden: header.hidden, cells };
+  }
+
+  function defaultKeys(command) {
+    const row = document.querySelector(`[data-shortcut-row="${command}"]`);
+    return [...row.querySelectorAll('td:not([data-shortcut-current]) kbd')].map(kbd => kbd.textContent);
   }
 
   function stepState(name) {
@@ -67,6 +86,10 @@ describe('Welcome module', () => {
     chrome.storage.local.set.mockImplementation(async values => { Object.assign(localStore, values); });
     chrome.storage.sync.get.mockImplementation(async () => ({}));
     chrome.storage.sync.remove.mockImplementation(async () => {});
+    // chrome mock 在同一個測試檔內共用，呼叫紀錄要每條清掉，否則會讀到上一條的點擊
+    chrome.tabs.create.mockReset();
+    chrome.commands.getAll.mockReset();
+    chrome.commands.getAll.mockResolvedValue([]);
     setupDom();
   });
 
@@ -192,5 +215,177 @@ describe('Welcome module', () => {
     expect(stepState('apikey')).toEqual({ done: false, label: '還沒設定' });
     expect(stepState('firstuse')).toEqual({ done: false, label: '還沒用過' });
     expect(stepState('obsidian')).toEqual({ done: false, label: '標記完成' });
+    expect(progress()).toMatchObject({ text: '已完成 0／3', now: '0' });
+  });
+
+  // ── 5-1 完成進度 ──
+  it('進度：全未完成時顯示「已完成 0／3」', async () => {
+    const welcome = load();
+    await welcome.refreshSteps();
+
+    expect(progress()).toEqual({ text: '已完成 0／3', now: '0', min: '0', max: '3' });
+    expect(document.getElementById('progressBar').getAttribute('role')).toBe('progressbar');
+    expect(document.getElementById('progressBar').getAttribute('aria-label')).toBeTruthy();
+  });
+
+  it('進度：只完成金鑰時顯示「已完成 1／3」', async () => {
+    localStore.groqApiKey = 'gsk_dummy';
+    const welcome = load();
+    await welcome.refreshSteps();
+
+    expect(progress()).toEqual({ text: '已完成 1／3', now: '1', min: '0', max: '3' });
+  });
+
+  it('進度：三步都完成時改成「三個步驟都完成了」', async () => {
+    localStore.groqApiKey = 'gsk_dummy';
+    localStore.fanFanBaDiagnostics = {
+      since: '2026-09-13T00:00:00.000Z',
+      actions: { translate: 1, explain: 0, optimize: 0 },
+      pageTranslations: 0,
+      errors: 0
+    };
+    // 要在 load() 前寫好：load 時 wireUp 自己就會跑一次 refreshSteps
+    localStore.fanFanBaOnboarding = { obsidianDone: true };
+    const welcome = load();
+    expect(welcome.ONBOARDING_KEY).toBe('fanFanBaOnboarding');
+    await welcome.refreshSteps();
+
+    expect(progress()).toEqual({ text: '三個步驟都完成了', now: '3', min: '0', max: '3' });
+  });
+
+  it('進度：手動勾 step 3 後進度跟著更新', async () => {
+    const welcome = load();
+    await welcome.refreshSteps();
+    expect(progress().now).toBe('0');
+
+    document.querySelector('[data-step-toggle]').click();
+    await flush();
+    await flush();
+    expect(progress()).toMatchObject({ text: '已完成 1／3', now: '1' });
+  });
+
+  // ── 5-1 每步的動作鈕 ──
+  it('「設定金鑰」開到設定頁的模型與金鑰分類', async () => {
+    const welcome = load();
+    await welcome.refreshSteps();
+
+    const button = document.getElementById('btnStepApikey');
+    expect(button.textContent).toBe('設定金鑰');
+    button.click();
+    expect(chrome.tabs.create).toHaveBeenCalledWith({ url: 'chrome-extension://mock-id/options.html#model' });
+  });
+
+  it('金鑰設好後按鈕改成「修改金鑰」（不跟狀態標籤的「已設定」重複），仍可點回設定頁', async () => {
+    localStore.apiKey = 'AIza-dummy';
+    const welcome = load();
+    await welcome.refreshSteps();
+
+    const button = document.getElementById('btnStepApikey');
+    expect(button.textContent).toBe('修改金鑰');
+    expect(button.disabled).toBe(false);
+    button.click();
+    expect(chrome.tabs.create).toHaveBeenCalledWith({ url: 'chrome-extension://mock-id/options.html#model' });
+  });
+
+  it('「設定 Obsidian」開到設定頁的 Obsidian 分類，「標記完成」仍在', async () => {
+    const welcome = load();
+    await welcome.refreshSteps();
+
+    document.getElementById('btnStepObsidian').click();
+    expect(chrome.tabs.create).toHaveBeenCalledWith({ url: 'chrome-extension://mock-id/options.html#obsidian' });
+    expect(document.querySelector('[data-step="obsidian"] [data-step-toggle]')).not.toBeNull();
+  });
+
+  it('步驟 2 的示意圖對輔助科技隱藏', () => {
+    load();
+    const demo = document.querySelector('[data-step="firstuse"] .demo');
+    expect(demo).not.toBeNull();
+    expect(demo.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  // ── 5-2 快捷鍵表 ──
+  it('快捷鍵表：有綁定時「目前綁定」欄顯示瀏覽器實際的鍵', async () => {
+    chrome.commands.getAll.mockResolvedValue([
+      { name: '_execute_action', shortcut: '' },
+      { name: 'translate-selection', description: '翻譯選取文字', shortcut: 'Ctrl+Shift+Y' },
+      { name: 'toggle-page-translation', description: '切換全文翻譯', shortcut: 'Alt+A' }
+    ]);
+    load();
+    await flush();
+
+    expect(shortcutColumn()).toEqual({
+      headerHidden: false,
+      cells: {
+        'translate-selection': { text: 'Ctrl+Shift+Y', hidden: false },
+        'toggle-page-translation': { text: 'Alt+A', hidden: false }
+      }
+    });
+    expect(document.querySelector('[data-shortcut-current="translate-selection"] kbd').textContent).toBe('Ctrl+Shift+Y');
+    expect(defaultKeys('translate-selection')).toEqual(['Alt+S', '⌃⇧S']);
+    expect(defaultKeys('toggle-page-translation')).toEqual(['Alt+A', '⌃⇧A']);
+  });
+
+  it('快捷鍵表：沒綁上的命令寫「未設定」', async () => {
+    chrome.commands.getAll.mockResolvedValue([
+      { name: 'translate-selection', description: '翻譯選取文字', shortcut: '' },
+      { name: 'toggle-page-translation', description: '切換全文翻譯', shortcut: 'Alt+A' }
+    ]);
+    load();
+    await flush();
+
+    expect(shortcutColumn()).toEqual({
+      headerHidden: false,
+      cells: {
+        'translate-selection': { text: '未設定', hidden: false },
+        'toggle-page-translation': { text: 'Alt+A', hidden: false }
+      }
+    });
+  });
+
+  it('快捷鍵表：getAll 丟例外時整欄「目前綁定」不顯示，預設兩欄照常', async () => {
+    chrome.commands.getAll.mockRejectedValue(new Error('commands 掛了'));
+    load();
+    await flush();
+
+    expect(shortcutColumn()).toEqual({
+      headerHidden: true,
+      cells: {
+        'translate-selection': { text: '', hidden: true },
+        'toggle-page-translation': { text: '', hidden: true }
+      }
+    });
+    expect(defaultKeys('translate-selection')).toEqual(['Alt+S', '⌃⇧S']);
+  });
+
+  it('快捷鍵表：getAll 不存在時同樣只留預設兩欄', async () => {
+    const original = chrome.commands.getAll;
+    delete chrome.commands.getAll;
+    try {
+      load();
+      await flush();
+      expect(shortcutColumn().headerHidden).toBe(true);
+      expect(Object.values(shortcutColumn().cells).every(cell => cell.hidden)).toBe(true);
+    } finally {
+      chrome.commands.getAll = original;
+    }
+  });
+
+  it('快捷鍵表有 caption 與 scope 標示', () => {
+    load();
+    const table = document.querySelector('.shortcut-table');
+    expect(table.querySelector('caption').textContent).toBeTruthy();
+    expect(table.querySelectorAll('thead th[scope="col"]')).toHaveLength(4);
+    expect(table.querySelectorAll('tbody th[scope="row"]')).toHaveLength(2);
+    // 窄版堆疊時表頭收起，每個值旁邊的可見標籤靠 data-label，且要跟表頭文字一致
+    const headers = [...table.querySelectorAll('thead th')].slice(1).map(th => th.textContent);
+    table.querySelectorAll('tbody tr').forEach(row => {
+      expect([...row.querySelectorAll('td')].map(td => td.dataset.label)).toEqual(headers);
+    });
+  });
+
+  it('「更改快捷鍵」開 chrome://extensions/shortcuts', () => {
+    load();
+    document.getElementById('btnShortcuts').click();
+    expect(chrome.tabs.create).toHaveBeenCalledWith({ url: 'chrome://extensions/shortcuts' });
   });
 });

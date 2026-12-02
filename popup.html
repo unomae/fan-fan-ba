@@ -81,13 +81,64 @@
     .text-button:hover { background: var(--accent-soft); }
     .text-button:focus-visible, .model-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 
-    .page-translation {
+    /* ── 今日摘要：固定高度，讀到資料前後版面不跳動 ── */
+    .summary {
       display: grid;
-      gap: 6px;
-      padding: 12px 12px 8px;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-rows: 16px 20px 18px;
+      column-gap: 12px;
+      row-gap: 2px;
+      height: 76px;
+      padding: 10px 12px 0 14px;
+      overflow: hidden;
     }
 
-    .page-translation button {
+    .summary-date { color: var(--text-muted); font-size: 12px; line-height: 16px; }
+    .summary-title { font-size: 14px; font-weight: 700; line-height: 20px; }
+    .summary-sub { color: var(--text-muted); font-size: 12px; line-height: 18px; }
+    .summary-date, .summary-title, .summary-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* 7 根長條：高度由 popup.js 依數量設定，0 那根留 2px 的底 */
+    .summary-chart {
+      grid-column: 2;
+      grid-row: 1 / span 3;
+      display: flex;
+      align-items: flex-end;
+      gap: 4px;
+    }
+
+    .summary-chart[hidden] { display: none; }
+
+    .summary-bar-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 2px;
+      width: 16px;
+      height: 100%;
+    }
+
+    .summary-bar {
+      width: 10px;
+      border-radius: 3px 3px 1px 1px;
+      background: var(--lime-8);
+    }
+
+    .summary-bar.is-zero { background: var(--line-strong); }
+    .summary-bar.is-today { background: var(--lime-11); }
+
+    .summary-day { color: var(--text-muted); font-size: 12px; line-height: 14px; }
+    .summary-day.is-today { color: var(--accent-text); font-weight: 700; }
+
+    .page-translation {
+      display: grid;
+      gap: 4px;
+      padding: 10px 12px 6px;
+    }
+
+    /* 全彈窗唯一的實心綠按鈕 */
+    .primary-button {
       min-height: 40px;
       padding: 6px 10px;
       border: var(--hairline) solid var(--accent-line);
@@ -98,19 +149,70 @@
       cursor: pointer;
     }
 
-    .page-translation button:not(:disabled):hover { background: var(--accent-solid-hover); }
-    .page-translation button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-    .page-translation button:disabled { background: var(--surface); color: var(--text-muted); cursor: default; }
+    .primary-button:not(:disabled):hover { background: var(--accent-solid-hover); }
+    .primary-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    .primary-button:disabled { background: var(--surface); color: var(--text-muted); cursor: default; }
     .page-translation p { color: var(--text-muted); font-size: 12px; }
     .page-translation p:empty { display: none; }
     #pageTranslationStatus:empty { display: block; }
+
+    /* 次要動作一律外框鈕，不用實心底 */
+    .outline-button {
+      min-height: 32px;
+      padding: 4px 10px;
+      color: var(--accent-text);
+      background: var(--surface);
+      border: var(--hairline) solid var(--accent-line);
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .outline-button:not(:disabled):hover { background: var(--accent-soft); }
+    .outline-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    .outline-button:disabled { color: var(--text-muted); border-color: var(--line); background: transparent; cursor: default; }
+
+    /* 「開 PDF」右側的展開箭頭，用邊框畫，不放字元 */
+    .disclosure::after {
+      content: '';
+      display: inline-block;
+      width: 5px;
+      height: 5px;
+      margin: 0 0 3px 8px;
+      border-right: 1.5px solid currentColor;
+      border-bottom: 1.5px solid currentColor;
+      transform: rotate(45deg);
+      vertical-align: middle;
+    }
+
+    .disclosure[aria-expanded="true"]::after { margin-bottom: -1px; transform: rotate(-135deg); }
+
+    .quick-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      padding: 6px 12px 0;
+    }
+
+    .pdf-options {
+      display: flex;
+      gap: 4px;
+      padding: 4px 12px 0;
+    }
+
+    .pdf-options[hidden] { display: none; }
+    .pdf-options .text-button { flex: 1; min-height: 28px; }
+
+    .pdf-status { padding: 4px 14px 0; color: var(--text-muted); font-size: 12px; }
+    .pdf-status[hidden] { display: none; }
 
     /* 只有功能會壞掉時才出現 */
     .alert {
       display: flex;
       align-items: center;
       gap: 8px;
-      margin: 10px 12px 0;
+      margin: 2px 12px 2px;
       padding: 6px 6px 6px 10px;
       color: var(--danger-text);
       background: var(--danger-soft);
@@ -124,7 +226,19 @@
     .alert .text-button { color: inherit; border-radius: 4px; }
     .alert .text-button:hover { background: var(--red-4); }
 
-    .section { padding: 12px 12px 4px; }
+    .section { padding: 8px 12px 0; }
+
+    /* 模型收成一列：「模型」＋目前名稱＋「更換」 */
+    .model-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 28px;
+      padding-left: 2px;
+    }
+
+    .model-row-label { color: var(--text-muted); font-size: 12px; font-weight: 600; }
+    .model-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 
     .section-head {
       display: flex;
@@ -138,18 +252,21 @@
       font-weight: 600;
     }
 
-    /* 模型清單自己捲，header 保持常駐。max-height 抓 5 項多一點，
-       露出下一項的一角當作「還有更多」的提示；模型少於 5 個時不生效 */
+    /* 模型清單預設收合，展開後自己捲。max-height 是上限，
+       popup.js 展開時再依剩餘空間收緊，讓整個彈窗不超過 Chrome 的 600px */
     .model-list {
       display: flex;
       flex-direction: column;
       gap: 2px;
-      max-height: 300px;
+      margin-top: 2px;
+      max-height: 240px;
       overflow-y: auto;
       overscroll-behavior: contain;
       scrollbar-width: thin;
       scrollbar-color: var(--olive-7) transparent;
     }
+
+    .model-list[hidden] { display: none; }
 
     .model-item {
       display: flex;
@@ -213,14 +330,16 @@
 
     .model-item.active .model-badge { color: var(--accent-text); background: var(--surface); }
 
-    .shortcuts { padding: 8px 12px 12px; }
+    .shortcuts { padding: 6px 12px 10px; }
+    .shortcuts .section-head { margin-bottom: 0; }
 
     .shortcut-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding: 4px 2px;
+      padding: 2px 2px;
+      font-size: 12px;
     }
 
     .shortcut-key {
@@ -249,17 +368,18 @@
     <button class="text-button" id="openOptions" type="button">設定</button>
   </div>
 
-  <div class="page-translation">
-    <button id="pageTranslationAction" type="button" aria-describedby="pageTranslationRoute pageTranslationStatus" disabled>翻譯這一頁</button>
-    <p id="pageTranslationRoute"></p>
-    <p id="pageTranslationStatus" role="status">正在確認這一頁能否翻譯…</p>
-  </div>
+  <!-- 今日摘要：由 popup.js 讀單字本後補上；讀到前只顯示「讀取中…」 -->
+  <section class="summary" id="vocabSummary" aria-label="今日單字摘要">
+    <p class="summary-date" id="summaryDate"></p>
+    <p class="summary-title" id="summaryTitle" role="status">讀取中…</p>
+    <p class="summary-sub" id="summarySub"></p>
+    <div class="summary-chart" id="summaryChart" role="img" hidden></div>
+  </section>
 
   <div class="page-translation">
-    <div class="section-head">PDF</div>
-    <button class="text-button" id="openCurrentPdf" type="button">開啟目前 PDF</button>
-    <button class="text-button" id="openLocalPdf" type="button">選擇本機 PDF</button>
-    <p id="pdfPopupStatus" role="status" hidden></p>
+    <button class="primary-button" id="pageTranslationAction" type="button" aria-describedby="pageTranslationRoute pageTranslationStatus" disabled>翻譯這一頁</button>
+    <p id="pageTranslationRoute"></p>
+    <p id="pageTranslationStatus" role="status">正在確認這一頁能否翻譯…</p>
   </div>
 
   <div class="alert" id="keyAlert" role="alert" hidden>
@@ -267,9 +387,23 @@
     <button class="text-button" id="keyAlertAction" type="button">填寫金鑰</button>
   </div>
 
+  <div class="quick-actions">
+    <button class="outline-button" id="openLibrary" type="button" aria-describedby="pageTranslationStatus" disabled>單字本</button>
+    <button class="outline-button disclosure" id="pdfToggle" type="button" aria-expanded="false" aria-controls="pdfOptions">開 PDF</button>
+  </div>
+  <div class="pdf-options" id="pdfOptions" hidden>
+    <button class="text-button" id="openCurrentPdf" type="button">開啟目前 PDF</button>
+    <button class="text-button" id="openLocalPdf" type="button">選擇本機 PDF</button>
+  </div>
+  <p class="pdf-status" id="pdfPopupStatus" role="status" hidden></p>
+
   <div class="section">
-    <div class="section-head" id="modelListLabel">模型</div>
-    <div class="model-list" id="modelList" role="radiogroup" aria-labelledby="modelListLabel">
+    <div class="model-row">
+      <span class="model-row-label" id="modelListLabel">模型</span>
+      <span class="model-row-name" id="currentModelName"></span>
+      <button class="text-button" id="toggleModelList" type="button" aria-expanded="false" aria-controls="modelList">更換</button>
+    </div>
+    <div class="model-list" id="modelList" role="radiogroup" aria-labelledby="modelListLabel" hidden>
       <!-- 由 popup.js 動態渲染 -->
     </div>
   </div>
@@ -284,6 +418,8 @@
   </div>
 
   <script src="models.js"></script>
+  <!-- 只為了用 summarizeVocabulary（純函式）；該檔頂層只有宣告，載入時不執行任何動作 -->
+  <script src="content/vocabulary.js"></script>
   <script src="storage.js"></script>
   <script src="popup.js"></script>
 </body>

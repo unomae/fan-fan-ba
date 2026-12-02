@@ -57,8 +57,7 @@ module.exports = {
       const order = await H.listWords(opt);
       const web = await s.newPage('/plain');
       await H.openVocabPanel(web);
-      // 面板預設分頁是「今日複習」＝複習佇列順序，本來就不照 lastSeenAt；
-      // 「最後遇到時間」排序要看「全部」／「最近遇到」
+      // 單字本清單預設篩選已改為「全部」；這裡仍明確點一次「全部」，「最後遇到時間」排序看的是它
       const defaultTab = await web.$$eval('.g-vocab-panel-word', els => els.map(e => e.textContent.trim()));
       await web.click('[data-filter="all"]');
       await web.waitForTimeout(400);
@@ -69,7 +68,7 @@ module.exports = {
       rec.pass('A3 匯入後排序（最後遇到時間）',
         st === '匯入完成：新增 1、更新 0，目前共 3 個單字。'
         && JSON.stringify(order) === want && JSON.stringify(uiOrder) === want,
-        `「${st}」／資料層 [${order}]／面板「全部」[${uiOrder}]（參考：預設「今日複習」[${defaultTab}]＝複習佇列順序）`);
+        `「${st}」／資料層 [${order}]／面板「全部」[${uiOrder}]（參考：開面板時的預設清單 [${defaultTab}]）`);
     } catch (e) { rec.fail('A3 匯入後排序（最後遇到時間）', 'EXCEPTION ' + e.message); }
 
     // ── B1／B2：零有效條目一律擋在門口，兩槽快照不得被動 ──

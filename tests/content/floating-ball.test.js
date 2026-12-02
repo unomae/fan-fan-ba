@@ -137,26 +137,207 @@ describe('floating ball menu behavior', () => {
   });
 });
 
+// 收藏面板完整載入清單（含複習卡元件），與 manifest 的載入順序一致
+const LIBRARY_SCRIPTS = ['content/site-policy.js', 'content/state.js', 'content/dom.js', 'content/utils.js',
+  'content/vocabulary.js', 'content/result-card.js', 'content/vocabulary-review-card.js', 'content/floating-ball.js'];
+
+async function settleLibrary() {
+  for (let i = 0; i < 30; i += 1) await Promise.resolve();
+}
+
 describe('floating library panel', () => {
+  function mountLibrary(vocabulary) {
+    const setup = createContentContext();
+    if (vocabulary) setup.localStore.fanFanBaVocabularyItems = vocabulary;
+    LIBRARY_SCRIPTS.forEach(file => runContentScript(file, setup.context));
+    return setup;
+  }
+  const clickLibrary = () => document.getElementById('fanfanba-floating').querySelector('[data-action="library"]').click();
+  const selectedTab = () => document.querySelector('.g-floating-tab[aria-selected="true"]')?.dataset.libraryAction;
+  const DUE = { id: 'en:due', word: 'due', lang: 'en', status: 'learning', createdAt: '2026-05-20T00:00:00.000Z', nextReviewAt: '2020-01-01T00:00:00.000Z' };
+  const LATER = { id: 'en:later', word: 'later', lang: 'en', status: 'known', createdAt: '2026-05-20T00:00:00.000Z', nextReviewAt: '2099-01-01T00:00:00.000Z' };
+
   // QA-P1-001 回歸：面板建好但少了 g-show，卡片會保持透明且不可操作
   it('reveals the result card when the library entry opens the panel', () => {
-    const setup = createContentContext();
-    const context = setup.context;
-    runContentScript('content/site-policy.js', context);
-    runContentScript('content/state.js', context);
-    runContentScript('content/dom.js', context);
-    runContentScript('content/utils.js', context);
-    runContentScript('content/vocabulary.js', context);
-    runContentScript('content/result-card.js', context);
-    runContentScript('content/floating-ball.js', context);
+    mountLibrary();
 
-    document.getElementById('fanfanba-floating').querySelector('[data-action="library"]').click();
+    clickLibrary();
 
     const card = document.getElementById('gemini-result-card');
     expect(card).not.toBeNull();
     expect(card.classList.contains('g-show')).toBe(true);
     expect(card.querySelector('[data-library-action="vocabulary"]')).not.toBeNull();
     expect(card.querySelector('[data-library-action="history"]')).not.toBeNull();
+  });
+
+  it('不再有兩顆按鈕的中繼畫面：頂端直接是三個分頁（tablist／tab／aria-selected）', async () => {
+    mountLibrary({ 'en:later': LATER });
+    clickLibrary();
+    await settleLibrary();
+
+    expect(document.querySelector('.g-floating-library-item')).toBeNull();
+    const tablist = document.querySelector('#gemini-result-card [role="tablist"]');
+    const tabs = [...tablist.querySelectorAll('[role="tab"]')];
+    expect(tabs.map(tab => [tab.dataset.libraryAction, tab.textContent])).toEqual([
+      ['review', '複習'], ['vocabulary', '單字本'], ['history', '最近查詢']
+    ]);
+    expect(tabs.filter(tab => tab.getAttribute('aria-selected') === 'true')).toHaveLength(1);
+    expect(document.querySelector('[role="tabpanel"]').getAttribute('aria-labelledby')).toBe(`ffb-library-tab-${selectedTab()}`);
+  });
+
+  it('有到期單字開「複習」分頁，標題跟著顯示「複習」', async () => {
+    mountLibrary({ 'en:due': DUE, 'en:later': LATER });
+    clickLibrary();
+    await settleLibrary();
+
+    expect(selectedTab()).toBe('review');
+    expect(document.querySelector('.g-rc-tag').textContent).toBe('複習');
+    expect(document.querySelector('.g-review-card .g-review-word').textContent).toBe('due');
+  });
+
+  it('沒有到期單字開「單字本」分頁，清單出現', async () => {
+    mountLibrary({ 'en:later': LATER });
+    clickLibrary();
+    await settleLibrary();
+
+    expect(selectedTab()).toBe('vocabulary');
+    expect(document.querySelector('.g-rc-tag').textContent).toBe('單字本');
+    expect(document.querySelector('.g-vocab-panel-list .g-vocab-panel-word').textContent).toBe('later');
+  });
+
+  it('讀取單字本失敗：顯示既有的失敗訊息，不顯示任何數字', async () => {
+    const setup = mountLibrary();
+    setup.context.listVocabularyItems = jest.fn(async () => { throw new Error('store down'); });
+    clickLibrary();
+    await settleLibrary();
+
+    const panel = document.querySelector('.g-floating-tabpanel');
+    expect(panel.textContent).toBe('單字資料暫時無法讀取（資料並未被清空）。請重新整理頁面後再試。');
+    expect(panel.querySelector('.g-vocab-stats')).toBeNull();
+    expect(panel.textContent).not.toMatch(/\d/);
+    document.querySelector('[data-library-action="review"]').click();
+    expect(document.querySelector('.g-floating-tabpanel').textContent).toContain('資料並未被清空');
+  });
+
+  it('焦點在分頁列時，左右方向鍵切換分頁並移動焦點，按鍵不往網頁傳', async () => {
+    mountLibrary({ 'en:later': LATER });
+    const pageKeydown = jest.fn();
+    document.addEventListener('keydown', pageKeydown);
+    clickLibrary();
+    await settleLibrary();
+    const press = key => document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }));
+
+    document.querySelector('[data-library-action="vocabulary"]').focus();
+    press('ArrowRight');
+    await settleLibrary();
+    expect(selectedTab()).toBe('history');
+    expect(document.activeElement.dataset.libraryAction).toBe('history');
+    expect(document.querySelector('.g-rc-tag').textContent).toBe('最近查詢');
+
+    press('ArrowRight'); // 最後一個再往右繞回第一個
+    expect(selectedTab()).toBe('review');
+    press('ArrowLeft');
+    expect(selectedTab()).toBe('history');
+    expect(document.querySelector('[data-library-action="history"]').getAttribute('tabindex')).toBe('0');
+    expect(document.querySelector('[data-library-action="review"]').getAttribute('tabindex')).toBe('-1');
+    expect(pageKeydown).not.toHaveBeenCalled();
+    document.removeEventListener('keydown', pageKeydown);
+  });
+
+  it('切分頁後面板高度改變就重新放回視窗內；使用者拖過則留在原地、只把超出部分往內夾', async () => {
+    mountLibrary({ 'en:due': DUE });
+    const innerHeight = window.innerHeight;
+    Object.defineProperty(window, 'innerHeight', { value: 700, configurable: true });
+    const ball = document.getElementById('fanfanba-floating');
+    ball.getBoundingClientRect = () => ({ top: 380, left: 1200, right: 1246, bottom: 426, width: 46, height: 46 });
+    clickLibrary();
+    const card = document.getElementById('gemini-result-card');
+    // jsdom 沒有 layout：餵入真瀏覽器量到的高度（複習 393px、單字本 682px）
+    Object.defineProperty(card, 'offsetHeight', { configurable: true, get: () => (selectedTab() === 'vocabulary' ? 682 : 393) });
+    await settleLibrary();
+    expect(selectedTab()).toBe('review');
+    const top = () => Number.parseFloat(card.style.top);
+
+    document.querySelector('[data-library-action="vocabulary"]').click();
+    expect(top()).toBe(10); // min(380−20, 700−682−8)
+    expect(top() + card.offsetHeight).toBeLessThanOrEqual(700);
+
+    // 模擬使用者把面板拖到別處
+    card.style.left = '50px';
+    card.style.top = '200px';
+    document.querySelector('[data-library-action="review"]').click();
+    expect([card.style.left, card.style.top]).toEqual(['50px', '200px']);
+    document.querySelector('[data-library-action="vocabulary"]').click();
+    expect([card.style.left, card.style.top]).toEqual(['50px', '10px']);
+    Object.defineProperty(window, 'innerHeight', { value: innerHeight, configurable: true });
+  });
+
+  it('矮視窗時卡片被 CSS 封頂截短，清單上限仍依完整內容高度算（600 高 → 262px，不會停在 360）', async () => {
+    mountLibrary({ 'en:due': DUE });
+    const innerHeight = window.innerHeight;
+    Object.defineProperty(window, 'innerHeight', { value: 600, configurable: true });
+    // jsdom 沒有 layout：餵入真瀏覽器 1280x600、24 筆時量到的數字。
+    // 完整卡片 682px（清單 360＋其他 322），被 max-height: calc(100vh − 16px) 截成 584；
+    // body 上下合計 24px 的外框不在 body 內，所以 body 完整 658、可見 560。
+    const proto = window.HTMLElement.prototype;
+    // clientHeight／scrollHeight 在 Element.prototype、offsetHeight 在 HTMLElement.prototype：沿原型鏈找原 getter
+    const findDesc = k => { for (let p = proto; p; p = Object.getPrototypeOf(p)) { const d = Object.getOwnPropertyDescriptor(p, k); if (d) return d; } return null; };
+    const saved = ['offsetHeight', 'clientHeight', 'scrollHeight'].map(k => [k, findDesc(k), Object.getOwnPropertyDescriptor(proto, k)]);
+    const fake = (el, k) => {
+      if (el.id === 'gemini-result-card') return { offsetHeight: 584 }[k];
+      if (el.classList.contains('g-rc-body')) return { clientHeight: 560, scrollHeight: 658 }[k];
+      if (el.classList.contains('g-vocab-panel-list')) return { offsetHeight: 360, scrollHeight: 600 }[k];
+      return undefined;
+    };
+    saved.forEach(([k, d]) => Object.defineProperty(proto, k, {
+      configurable: true, get() { const v = fake(this, k); return v === undefined ? d.get.call(this) : v; }
+    }));
+    try {
+      clickLibrary();
+      await settleLibrary();
+      document.querySelector('[data-library-action="vocabulary"]').click();
+      const list = document.querySelector('.g-floating-tabpanel .g-vocab-panel-list');
+      expect(list.style.getPropertyValue('max-height')).toBe('262px'); // 600 − 16 − (682 − 360)
+    } finally {
+      // 原本就是 HTMLElement.prototype 自己的屬性就放回去，否則刪掉這裡加的、回到原型鏈上的那個
+      saved.forEach(([k, , own]) => (own ? Object.defineProperty(proto, k, own) : delete proto[k]));
+      Object.defineProperty(window, 'innerHeight', { value: innerHeight, configurable: true });
+    }
+  });
+
+  it('進收藏面板時卡片掛 g-rc-library，從最近查詢還原成一般結果後拿掉，不殘留到一般結果卡', async () => {
+    const setup = mountLibrary({ 'en:later': LATER });
+    setup.localStore.queryHistory = [{ action: 'explain', text: 'tide pool', result: '潮池', ts: 1 }];
+    setup.context.MutationObserver = window.MutationObserver; // 共用 harness 沒帶，瀏覽器裡一定有
+    clickLibrary();
+    await settleLibrary();
+    const card = document.getElementById('gemini-result-card');
+    expect(card.classList.contains('g-rc-library')).toBe(true);
+
+    // 重開面板（body 內容整批換掉又換回面板）不該被誤拿掉
+    clickLibrary();
+    await settleLibrary();
+    expect(card.classList.contains('g-rc-library')).toBe(true);
+
+    document.querySelector('[data-library-action="history"]').click();
+    await settleLibrary();
+    document.querySelector('.g-floating-history-item').click();
+    await settleLibrary();
+    expect(document.querySelector('.g-floating-library')).toBeNull();
+    expect(card.classList.contains('g-rc-library')).toBe(false);
+  });
+
+  it('點「單字本」分頁出現清單、點「最近查詢」分頁出現紀錄', async () => {
+    const setup = mountLibrary({ 'en:due': DUE });
+    setup.localStore.queryHistory = [{ action: 'explain', text: 'tide pool', result: '潮池', ts: 1 }];
+    clickLibrary();
+    await settleLibrary();
+
+    document.querySelector('[data-library-action="vocabulary"]').click();
+    expect(document.querySelector('.g-vocab-panel-list')).not.toBeNull();
+    document.querySelector('[data-library-action="history"]').click();
+    await settleLibrary();
+    expect(document.querySelector('.g-floating-history .g-floating-history-item strong').textContent).toBe('tide pool');
   });
 
   it('借用結果卡時收起選字查詢專用的底部列（修改原文／僅本次模型）', () => {
@@ -340,7 +521,10 @@ describe('floating vocabulary panel', () => {
 
     await context.showFloatingVocabularyPanel();
 
-    expect(document.querySelector('.g-vocab-tab.g-active').textContent).toBe('今日複習');
+    // 清單預設「全部」；原本預設的「今日複習」改由三格數字的「今日待複習」那格進入
+    expect(document.querySelector('.g-vocab-tab.g-active').dataset.filter).toBe('all');
+    document.querySelector('.g-vocab-stat[data-filter="review"]').click();
+    expect(document.querySelector('.g-vocab-tab.g-active').dataset.filter).toBe('review');
     expect(document.querySelector('.g-vocab-panel-word').textContent).toBe('Beacon');
     expect(document.querySelector('.g-vocab-panel-meta').textContent).toContain('已匯出');
 
@@ -349,6 +533,12 @@ describe('floating vocabulary panel', () => {
     await Promise.resolve();
     expect(setup.clipboardWriteText).toHaveBeenLastCalledWith(expect.stringContaining('### Beacon'));
 
+    // 匯出鈕收在「匯出」展開列裡：先展開再點
+    const exportToggle = document.querySelector('[data-vocab-menu="export"]');
+    expect(document.querySelector('[data-vocab-menu-panel="export"]').hidden).toBe(true);
+    exportToggle.click();
+    expect(exportToggle.getAttribute('aria-expanded')).toBe('true');
+    expect(document.querySelector('[data-vocab-menu-panel="export"]').hidden).toBe(false);
     document.querySelector('[data-vocab-export="csv"]').click();
     await Promise.resolve();
     expect(setup.clipboardWriteText).toHaveBeenLastCalledWith(expect.stringContaining('word,lang,translations'));
@@ -526,7 +716,14 @@ describe('floating vocabulary panel', () => {
     };
 
     await context.showFloatingVocabularyPanel();
+    // 錯題回看收在「更多篩選」裡：展開 → 點選 → 自動收合、按鈕上顯示目前篩選
+    const moreToggle = document.querySelector('[data-vocab-menu="more"]');
+    moreToggle.click();
+    expect(moreToggle.getAttribute('aria-expanded')).toBe('true');
     document.querySelector('[data-filter="weak"]').click();
+    expect(moreToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(document.querySelector('[data-vocab-menu-panel="more"]').hidden).toBe(true);
+    expect(moreToggle.textContent).toContain('錯題回看');
 
     expect(document.querySelector('.g-vocab-tab.g-active').textContent).toBe('錯題回看');
     expect([...document.querySelectorAll('.g-vocab-panel-word')].map(node => node.textContent)).toEqual(['Compass', 'Beacon']);
@@ -547,6 +744,108 @@ describe('floating vocabulary panel', () => {
     expect(setup.localStore.fanFanBaVocabularyItems['en:compass']).toMatchObject({ status: 'known', ease: 2.65, intervalDays: 4, reps: 1 });
     for (let i = 0; i < 20; i += 1) await Promise.resolve();
     expect([...document.querySelectorAll('.g-vocab-panel-word')].map(node => node.textContent)).toEqual(['Beacon']);
+  });
+
+  function mountVocabularyPanel(vocabulary) {
+    const setup = createContentContext();
+    setup.localStore.fanFanBaVocabularyItems = vocabulary;
+    LIBRARY_SCRIPTS.forEach(file => runContentScript(file, setup.context));
+    return setup;
+  }
+  const words = () => [...document.querySelectorAll('.g-vocab-panel-word')].map(node => node.textContent);
+  const stat = filter => document.querySelector(`.g-vocab-stat[data-filter="${filter}"] .g-vocab-stat-num`).textContent;
+  const THREE = {
+    'en:anchor': { id: 'en:anchor', word: 'Anchor', lang: 'en', sources: [], status: 'known',
+      createdAt: '2026-05-20T04:00:00.000Z', lastSeenAt: '2026-05-25T04:00:00.000Z', nextReviewAt: '2026-06-20T04:00:00.000Z' },
+    'en:beacon': { id: 'en:beacon', word: 'Beacon', lang: 'en', sources: [], status: 'learning',
+      createdAt: '2026-05-26T04:00:00.000Z', lastSeenAt: '2026-05-26T04:00:00.000Z', nextReviewAt: '2026-05-28T04:00:00.000Z' },
+    'en:compass': { id: 'en:compass', word: 'Compass', lang: 'en', sources: [], status: 'learning',
+      createdAt: '2026-05-24T04:00:00.000Z', lastSeenAt: '2026-05-24T04:00:00.000Z', nextReviewAt: '2026-05-25T04:00:00.000Z' }
+  };
+
+  it('三格數字顯示待複習／還不熟／已記得，點了就是篩選，選中那格跟著換', async () => {
+    const { context } = mountVocabularyPanel(THREE);
+    await context.showFloatingVocabularyPanel();
+
+    expect([stat('review'), stat('learning'), stat('known')]).toEqual(['1', '2', '1']);
+    expect(document.querySelector('.g-vocab-stat[data-filter="review"]').textContent).toContain('今日待複習');
+    expect(document.querySelector('.g-vocab-ratio').getAttribute('aria-hidden')).toBe('true');
+
+    document.querySelector('.g-vocab-stat[data-filter="learning"]').click();
+    expect(words()).toEqual(['Beacon', 'Compass']);
+    const active = [...document.querySelectorAll('.g-vocab-tab.g-active')];
+    expect(active.map(node => node.dataset.filter)).toEqual(['learning']);
+    expect(active[0].getAttribute('aria-pressed')).toBe('true');
+
+    document.querySelector('.g-vocab-stat[data-filter="known"]').click();
+    expect(words()).toEqual(['Anchor']);
+    expect([...document.querySelectorAll('.g-vocab-tab.g-active')].map(node => node.dataset.filter)).toEqual(['known']);
+
+    document.querySelector('.g-vocab-stat[data-filter="review"]').click();
+    expect(words()).toEqual(['Compass']);
+  });
+
+  it('評分、切熟悉度、刪除後三格數字跟著更新；搜尋不重算摘要', async () => {
+    const setup = mountVocabularyPanel(THREE);
+    const { context } = setup;
+    await context.showFloatingVocabularyPanel();
+    const summarySpy = jest.spyOn(context, 'summarizeVocabulary');
+
+    document.querySelector('.g-vocab-search').value = 'com';
+    document.querySelector('.g-vocab-search').dispatchEvent(new window.Event('input', { bubbles: true }));
+    expect(words()).toEqual(['Compass']);
+    expect(summarySpy).not.toHaveBeenCalled();
+    document.querySelector('.g-vocab-search').value = '';
+    document.querySelector('.g-vocab-search').dispatchEvent(new window.Event('input', { bubbles: true }));
+
+    document.querySelector('.g-vocab-stat[data-filter="review"]').click();
+    document.querySelector('[data-vocab-review="en:compass"][data-review-grade="good"]').click();
+    await settleLibrary();
+    expect(setup.localStore.fanFanBaVocabularyItems['en:compass'].status).toBe('known');
+    expect([stat('review'), stat('learning'), stat('known')]).toEqual(['0', '1', '2']);
+
+    document.querySelector('[data-filter="all"]').click();
+    document.querySelector('[data-vocab-status="en:beacon"]').click();
+    await settleLibrary();
+    expect([stat('learning'), stat('known')]).toEqual(['0', '3']);
+
+    document.querySelector('[data-vocab-delete="en:anchor"]').click();
+    await settleLibrary();
+    expect([stat('learning'), stat('known')]).toEqual(['0', '2']);
+    expect(summarySpy).toHaveBeenCalledTimes(3);
+  });
+
+  it('搜尋欄獨占一列；「全部」「今日新增」直接看得到，其他篩選與匯出收在展開列，Esc 可收', async () => {
+    const { context } = mountVocabularyPanel(THREE);
+    await context.showFloatingVocabularyPanel();
+    const panel = document.querySelector('.g-vocab-panel');
+
+    expect(document.querySelector('.g-vocab-search').parentElement).toBe(panel);
+    expect([...panel.querySelectorAll('.g-vocab-panel-toolbar .g-vocab-tab')].map(node => node.dataset.filter)).toEqual(['all', 'today']);
+    expect([...panel.querySelectorAll('[data-vocab-menu-panel="more"] .g-vocab-tab')].map(node => node.dataset.filter))
+      .toEqual(['weak', 'recent', 'frequent']);
+    expect([...panel.querySelectorAll('[data-vocab-menu-panel="export"] [data-vocab-export]')].map(node => node.dataset.vocabExport))
+      .toEqual(['markdown', 'csv']);
+
+    const moreToggle = panel.querySelector('[data-vocab-menu="more"]');
+    moreToggle.click();
+    expect(panel.querySelector('[data-vocab-menu-panel="more"]').hidden).toBe(false);
+    // 同時只展開一個
+    panel.querySelector('[data-vocab-menu="export"]').click();
+    expect(panel.querySelector('[data-vocab-menu-panel="more"]').hidden).toBe(true);
+    expect(panel.querySelector('[data-vocab-menu-panel="export"]').hidden).toBe(false);
+
+    const pageKeydown = jest.fn();
+    document.addEventListener('keydown', pageKeydown);
+    panel.querySelector('[data-vocab-export="csv"]').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(panel.querySelector('[data-vocab-menu-panel="export"]').hidden).toBe(true);
+    expect(panel.querySelector('[data-vocab-menu="export"]').getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(panel.querySelector('[data-vocab-menu="export"]'));
+    expect(pageKeydown).not.toHaveBeenCalled();
+    // 沒有展開中的選單時 Esc 不攔
+    panel.querySelector('.g-vocab-search').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(pageKeydown).toHaveBeenCalledTimes(1);
+    document.removeEventListener('keydown', pageKeydown);
   });
 });
 

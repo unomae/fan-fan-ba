@@ -11,6 +11,8 @@
   const MAX_FIELDS = 8;
   const MAX_PROMPT_CHARS = 4000;
   const MAX_NAME_CHARS = 40;
+  // 工具列最多放幾個「釘選且啟用」的動作（設定頁與網頁工具列共用的上限）
+  const MAX_PINNED_ACTIONS = 4;
   const MAX_FIELD_LABEL_CHARS = 40;
   const MAX_FIELD_DESCRIPTION_CHARS = 200;
   const LAYOUTS = ['fields', 'annotate', 'compare'];
@@ -304,6 +306,7 @@
     MAX_CUSTOM_ACTIONS,
     MAX_FIELDS,
     MAX_PROMPT_CHARS,
+    MAX_PINNED_ACTIONS,
     LAYOUTS,
     SAVE_TARGETS,
     BUILTIN_ACTIONS,

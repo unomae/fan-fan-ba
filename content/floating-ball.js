@@ -3,7 +3,6 @@
 const FLOATING_POSITION_KEY = 'fanFanBaFloatingPosition';
 const FLOATING_POSITION_MAX_HOSTS = 50; // 僅保留最近使用站點，避免在 local storage 無限累積造訪網域清單
 // 浮球與收藏面板的線條圖示（形狀陣列；由 floatingBallIcon 建成 SVG namespace 節點）
-const FFB_ICON_HISTORY = [['path', { d: 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8' }], ['path', { d: 'M3 3v5h5' }], ['path', { d: 'M12 7v5l4 2' }]];
 const FFB_ICON_NOTEBOOK = [['path', { d: 'M2 6h4' }], ['path', { d: 'M2 10h4' }], ['path', { d: 'M2 14h4' }], ['path', { d: 'M2 18h4' }], ['rect', { x: 4, y: 2, width: 16, height: 20, rx: 2 }], ['path', { d: 'M9.5 8h5' }], ['path', { d: 'M9.5 12H16' }], ['path', { d: 'M9.5 16H14' }]];
 const FFB_ICON_HIGHLIGHTER = [['path', { d: 'm9 11-6 6v3h9l3-3' }], ['path', { d: 'm22 12-4.6 4.6a2 2 0 0 1-2.83 0l-5.17-5.17a2 2 0 0 1 0-2.83L16 4' }]];
 const FFB_ICON_LANGUAGES = [['path', { d: 'm5 8 6 6' }], ['path', { d: 'm4 14 6-6 2-3' }], ['path', { d: 'M2 5h12' }], ['path', { d: 'M7 2h1' }], ['path', { d: 'm22 22-5-10-5 10' }], ['path', { d: 'M14 18h6' }]];
@@ -338,59 +337,172 @@ function updateFloatingBallPageTranslationState({ running = false, activated = f
   }
 }
 
-function showFloatingLibraryPanel() {
+// 收藏面板（借用結果卡）頂端的三個分頁；data-library-action 也是 e2e 的選取器
+const FLOATING_LIBRARY_TABS = [
+  ['review', '複習'],
+  ['vocabulary', '單字本'],
+  ['history', '最近查詢']
+];
+const FLOATING_VOCABULARY_LOAD_ERROR = '單字資料暫時無法讀取（資料並未被清空）。請重新整理頁面後再試。';
+
+// 懸浮球「收藏 / 紀錄」的進入點。requestedTab 省略時：有到期單字開「複習」，否則開「單字本」。
+// 分頁列同步畫出來（卡片先顯示），單字本讀回來後再補內容；讀取中使用者先點了別的分頁就不再自動切換。
+async function showFloatingLibraryPanel(requestedTab) {
   if (!resultCard || !document.body.contains(resultCard)) resultCard = createResultCard();
-  savedSel = { text: '收藏 / 紀錄', range: null };
   setResultCardPanelMode(true);
   userDragged = true;
-  resultCard.querySelector('.g-rc-tag').textContent = '收藏 / 紀錄';
   resultCard.querySelector('.g-obs-panel')?.classList.remove('g-obs-open');
   resultCard.querySelector('.g-history-panel')?.classList.remove('g-hist-open');
   setResultCardQueryMode?.(false);
   hideAutoSaveToast(resultCard);
 
-  const body = resultCard.querySelector('.g-rc-body');
-  const libraryItem = (action, icon, title, hint) => ffbEl('button',
-    { class: 'g-floating-library-item', type: 'button', dataset: { libraryAction: action } }, [
-      ffbEl('span', null, floatingBallIcon(icon)),
-      ffbEl('strong', null, title),
-      ffbEl('em', null, hint)
-    ]);
-  ffbClear(body).appendChild(ffbEl('div', { class: 'g-floating-library' }, [
-    libraryItem('vocabulary', FFB_ICON_NOTEBOOK, '單字本', '今日新增、複習、錯題回看、匯出'),
-    libraryItem('history', FFB_ICON_HISTORY, '最近查詢', '回到最近翻譯、解釋、優化結果')
-  ]));
-
-  body.querySelector('[data-library-action="vocabulary"]')?.addEventListener('click', e => {
-    e.stopPropagation();
-    showFloatingVocabularyPanel();
-  });
-  body.querySelector('[data-library-action="history"]')?.addEventListener('click', e => {
-    e.stopPropagation();
-    showFloatingHistoryPanel();
-  });
-
-  resultCard.classList.add('g-show');
+  const card = resultCard;
+  const body = card.querySelector('.g-rc-body');
+  const validTab = FLOATING_LIBRARY_TABS.some(([id]) => id === requestedTab);
+  const library = {
+    card,
+    tab: validTab ? requestedTab : 'vocabulary',
+    tabChosen: validTab,
+    status: 'loading', // loading｜ready｜error
+    items: [],
+    pending: null
+  };
+  library.root = ffbEl('div', { class: 'g-floating-library' }, [
+    ffbEl('div', { class: 'g-floating-tabs', role: 'tablist', 'aria-label': '收藏與紀錄' },
+      FLOATING_LIBRARY_TABS.map(([id, label]) => ffbEl('button', {
+        class: 'g-floating-tab', type: 'button', role: 'tab', id: `ffb-library-tab-${id}`,
+        'aria-controls': 'ffb-library-tabpanel', dataset: { libraryAction: id }
+      }, label))),
+    ffbEl('div', { class: 'g-floating-tabpanel', role: 'tabpanel', id: 'ffb-library-tabpanel' })
+  ]);
+  library.panel = library.root.querySelector('.g-floating-tabpanel');
+  ffbClear(body).appendChild(library.root);
+  markResultCardAsLibrary(card);
+  bindFloatingLibraryTabs(library);
+  selectFloatingLibraryTab(library, library.tab);
+  card.classList.add('g-show');
   positionResultCardNearFloatingBall();
+
+  try {
+    library.items = typeof listVocabularyItems === 'function' ? await listVocabularyItems() : [];
+    library.status = 'ready';
+  } catch {
+    // A1'''：讀取失敗不得渲染成「空單字本」——使用者會誤以為資料被清空
+    // 而恐慌匯入舊備份（那才會真的蓋掉活資料）
+    library.status = 'error';
+  }
+  // 讀取期間面板已被換掉（重開面板、點最近查詢還原結果）就什麼都不做
+  if (!library.root.isConnected) return;
+  const summary = library.status === 'ready' && typeof summarizeVocabulary === 'function'
+    ? summarizeVocabulary(library.items)
+    : null;
+  if (!library.tabChosen && summary?.due > 0) {
+    library.tab = 'review';
+  }
+  if (library.tab !== 'history') selectFloatingLibraryTab(library, library.tab);
+  await library.pending;
+  if (library.root.isConnected) refitFloatingLibraryPanel();
 }
 
-async function showFloatingHistoryPanel() {
-  if (!resultCard || !document.body.contains(resultCard)) resultCard = createResultCard();
-  savedSel = { text: '最近查詢', range: null };
-  setResultCardPanelMode(true);
-  userDragged = true;
-  resultCard.querySelector('.g-rc-tag').textContent = '最近查詢';
-  resultCard.querySelector('.g-obs-panel')?.classList.remove('g-obs-open');
-  resultCard.querySelector('.g-history-panel')?.classList.remove('g-hist-open');
-  setResultCardQueryMode?.(false);
-  hideAutoSaveToast(resultCard);
+// 舊進入點保留給既有呼叫端：直接開指定分頁
+function showFloatingHistoryPanel() {
+  return showFloatingLibraryPanel('history');
+}
 
-  const body = resultCard.querySelector('.g-rc-body');
+function showFloatingVocabularyPanel() {
+  return showFloatingLibraryPanel('vocabulary');
+}
+
+function bindFloatingLibraryTabs(library) {
+  const tablist = library.root.querySelector('.g-floating-tabs');
+  const order = FLOATING_LIBRARY_TABS.map(([id]) => id);
+  tablist.querySelectorAll('.g-floating-tab').forEach(button => {
+    button.addEventListener('click', e => {
+      e.stopPropagation();
+      library.tabChosen = true;
+      selectFloatingLibraryTab(library, button.dataset.libraryAction);
+    });
+  });
+  // 焦點在分頁列時，左右方向鍵（與 Home／End）切換分頁；按鍵不往網頁傳
+  tablist.addEventListener('keydown', e => {
+    let index = order.indexOf(library.tab);
+    if (e.key === 'ArrowRight') index = (index + 1) % order.length;
+    else if (e.key === 'ArrowLeft') index = (index - 1 + order.length) % order.length;
+    else if (e.key === 'Home') index = 0;
+    else if (e.key === 'End') index = order.length - 1;
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+    library.tabChosen = true;
+    selectFloatingLibraryTab(library, order[index]);
+    tablist.querySelector(`[data-library-action="${order[index]}"]`)?.focus();
+  });
+}
+
+function selectFloatingLibraryTab(library, tab) {
+  const label = (FLOATING_LIBRARY_TABS.find(([id]) => id === tab) || FLOATING_LIBRARY_TABS[1])[1];
+  library.tab = tab;
+  // 面板名只當標題用；setResultCardPanelMode(true) 已讓它不會被當原文存進 Obsidian
+  savedSel = { text: label, range: null };
+  library.card.querySelector('.g-rc-tag').textContent = label;
+  library.root.querySelectorAll('.g-floating-tab').forEach(button => {
+    const selected = button.dataset.libraryAction === tab;
+    button.setAttribute('aria-selected', String(selected));
+    button.setAttribute('tabindex', selected ? '0' : '-1');
+    button.classList.toggle('g-active', selected);
+  });
+  library.panel.setAttribute('aria-labelledby', `ffb-library-tab-${tab}`);
+  library.pending = renderFloatingLibraryTab(library);
+  // 非「最近查詢」分頁的內容是同步畫完的，高度已定，馬上放回視窗內（最近查詢讀完紀錄後自己重放）
+  if (tab !== 'history') refitFloatingLibraryPanel();
+  return library.pending;
+}
+
+async function renderFloatingLibraryTab(library) {
+  const { panel } = library;
+  if (library.tab === 'history') return renderFloatingHistoryTab(library);
+  if (library.status === 'loading') {
+    ffbClear(panel).appendChild(ffbEl('div', { class: 'g-hist-empty' }, '讀取單字本中...'));
+    return;
+  }
+  if (library.status === 'error') {
+    ffbClear(panel).appendChild(ffbEl('div', { class: 'g-hist-empty' }, FLOATING_VOCABULARY_LOAD_ERROR));
+    return;
+  }
+  const onItemsChange = items => { library.items = items; };
+  if (library.tab === 'review' && typeof mountVocabularyReviewSession === 'function') {
+    // 進入時固定這一輪的佇列（順序同「今日待複習」清單，不受 50 筆上限）
+    const queue = (buildVocabularyReviewQueue?.(library.items, { limit: Math.max(library.items.length, 1) }) || [])
+      .filter(item => item.due);
+    mountVocabularyReviewSession(panel, queue, {
+      getWeakQueue: () => buildVocabularyWeakReviewQueue?.(library.items, { limit: 50 }) || [],
+      onItemUpdated: updated => onItemsChange(updateVocabularyPanelItems(library.items, updated)),
+      onShowAll: () => {
+        library.tabChosen = true;
+        selectFloatingLibraryTab(library, 'vocabulary');
+        library.root.querySelector('[data-library-action="vocabulary"]')?.focus();
+      },
+      // 翻面、換張、進完成畫面都會改變高度
+      onLayoutChange: refitFloatingLibraryPanel
+    });
+    return;
+  }
+  renderFloatingVocabularyPanel(panel, library.items, {
+    filter: library.tab === 'review' ? 'review' : 'all',
+    onItemsChange,
+    onLayoutChange: refitFloatingLibraryPanel
+  });
+}
+
+async function renderFloatingHistoryTab(library) {
+  const { panel } = library;
   const history = await loadHistory();
+  // 等待期間切走分頁就不覆蓋
+  if (library.tab !== 'history' || !library.root.isConnected) return;
   if (!history.length) {
-    ffbClear(body).appendChild(ffbEl('div', { class: 'g-hist-empty' }, '尚無查詢紀錄'));
+    ffbClear(panel).appendChild(ffbEl('div', { class: 'g-hist-empty' }, '尚無查詢紀錄'));
   } else {
-    ffbClear(body).appendChild(ffbEl('div', { class: 'g-floating-history' }, history.map((item, index) => {
+    ffbClear(panel).appendChild(ffbEl('div', { class: 'g-floating-history' }, history.map((item, index) => {
       const label = { translate: '翻譯', explain: '解釋', optimize: '優化' }[item.action] || item.action;
       const preview = item.text.length > 44 ? `${item.text.slice(0, 44)}…` : item.text;
       return ffbEl('button', { class: 'g-floating-history-item', dataset: { index } }, [
@@ -399,7 +511,7 @@ async function showFloatingHistoryPanel() {
       ]);
     })));
 
-    body.querySelectorAll('.g-floating-history-item').forEach(btn => {
+    panel.querySelectorAll('.g-floating-history-item').forEach(btn => {
       btn.addEventListener('click', e => {
         e.stopPropagation();
         const item = history[parseInt(btn.dataset.index, 10)];
@@ -412,149 +524,194 @@ async function showFloatingHistoryPanel() {
       });
     });
   }
-
-  resultCard.classList.add('g-show');
-  positionResultCardNearFloatingBall();
+  refitFloatingLibraryPanel();
 }
 
-async function showFloatingVocabularyPanel() {
-  if (!resultCard || !document.body.contains(resultCard)) resultCard = createResultCard();
-  savedSel = { text: '單字本', range: null };
-  setResultCardPanelMode(true);
-  userDragged = true;
-  resultCard.querySelector('.g-rc-tag').textContent = '單字本';
-  resultCard.querySelector('.g-obs-panel')?.classList.remove('g-obs-open');
-  resultCard.querySelector('.g-history-panel')?.classList.remove('g-hist-open');
-  setResultCardQueryMode?.(false);
-  hideAutoSaveToast(resultCard);
+// 三格數字：同時也是篩選鈕（沿用 .g-vocab-tab[data-filter]）；key 對應 summarizeVocabulary 的欄位
+const VOCAB_PANEL_STATS = [['review', '今日待複習', 'due'], ['learning', '還不熟', 'learning'], ['known', '已記得', 'known']];
+const VOCAB_PANEL_MORE_FILTERS = [['weak', '錯題回看'], ['recent', '最近遇到'], ['frequent', '最常遇到']];
 
-  const body = resultCard.querySelector('.g-rc-body');
-  ffbClear(body).appendChild(ffbEl('div', { class: 'g-hist-empty' }, '讀取單字本中...'));
-
-  let items;
-  try {
-    items = typeof listVocabularyItems === 'function' ? await listVocabularyItems() : [];
-  } catch {
-    // A1'''：讀取失敗不得渲染成「空單字本」——使用者會誤以為資料被清空
-    // 而恐慌匯入舊備份（那才會真的蓋掉活資料）
-    ffbClear(body).appendChild(ffbEl('div', { class: 'g-hist-empty' },
-      '單字資料暫時無法讀取（資料並未被清空）。請重新整理頁面後再試。'));
-    resultCard.classList.add('g-show');
-    positionResultCardNearFloatingBall();
-    return;
-  }
-  renderFloatingVocabularyPanel(body, items);
-  resultCard.classList.add('g-show');
-  positionResultCardNearFloatingBall();
-}
-
-function renderFloatingVocabularyPanel(body, initialItems) {
-  let items = initialItems;
-  let filter = 'review';
+// 單字本清單。options.filter：初始篩選（預設 all）；options.onItemsChange(items)：刪除／評分／切熟悉度後通知面板
+function renderFloatingVocabularyPanel(body, initialItems, options = {}) {
+  let items = Array.isArray(initialItems) ? initialItems : [];
+  let filter = options.filter || 'all';
   let query = '';
 
-  const VOCAB_TABS = [
-    ['review', '今日複習'], ['weak', '錯題回看'], ['today', '今日新增'], ['recent', '最近遇到'],
-    ['frequent', '最常遇到'], ['learning', '還不熟'], ['known', '已記得'], ['all', '全部']
-  ];
+  const filterButton = (value, label) => ffbEl('button',
+    { type: 'button', class: 'g-vocab-tab', dataset: { filter: value }, 'aria-pressed': 'false' }, label);
+  const menuToggle = (name, label) => ffbEl('button',
+    { type: 'button', class: 'g-vocab-menu-toggle', dataset: { vocabMenu: name }, 'aria-expanded': 'false' }, [
+      ffbEl('span', { class: 'g-vocab-menu-label' }, label),
+      ffbEl('span', { class: 'g-vocab-caret', 'aria-hidden': 'true' }, '▾')
+    ]);
+
   ffbClear(body).appendChild(ffbEl('div', { class: 'g-vocab-panel' }, [
-    ffbEl('div', { class: 'g-vocab-panel-toolbar' }, [
-      ffbEl('input', { class: 'g-vocab-search', type: 'search', placeholder: '搜尋單字' }),
-      ffbEl('div', { class: 'g-vocab-tabs' }, VOCAB_TABS.map(([value, label]) => ffbEl('button',
-        { type: 'button', class: value === filter ? 'g-vocab-tab g-active' : 'g-vocab-tab', dataset: { filter: value } }, label)))
+    ffbEl('div', { class: 'g-vocab-stats' }, VOCAB_PANEL_STATS.map(([value, label]) => ffbEl('button',
+      { type: 'button', class: 'g-vocab-tab g-vocab-stat', dataset: { filter: value }, 'aria-pressed': 'false' }, [
+        ffbEl('strong', { class: 'g-vocab-stat-num' }, '0'),
+        ffbEl('span', { class: 'g-vocab-stat-label' }, label)
+      ]))),
+    // 裝飾用比例條：資訊已由三格數字的文字提供
+    ffbEl('div', { class: 'g-vocab-ratio', 'aria-hidden': 'true' }, [
+      ffbEl('span', { class: 'g-vocab-ratio-learning' }),
+      ffbEl('span', { class: 'g-vocab-ratio-known' })
     ]),
-    ffbEl('div', { class: 'g-vocab-panel-actions' }, [
+    ffbEl('input', { class: 'g-vocab-search', type: 'search', placeholder: '搜尋單字', 'aria-label': '搜尋單字' }),
+    ffbEl('div', { class: 'g-vocab-panel-toolbar' }, [
+      filterButton('all', '全部'),
+      filterButton('today', '今日新增'),
+      menuToggle('more', '更多篩選'),
+      menuToggle('export', '匯出')
+    ]),
+    ffbEl('div', { class: 'g-vocab-menu', role: 'group', 'aria-label': '更多篩選', dataset: { vocabMenuPanel: 'more' }, hidden: '' },
+      VOCAB_PANEL_MORE_FILTERS.map(([value, label]) => filterButton(value, label))),
+    ffbEl('div', { class: 'g-vocab-menu', role: 'group', 'aria-label': '匯出', dataset: { vocabMenuPanel: 'export' }, hidden: '' }, [
       ffbEl('button', { type: 'button', class: 'g-vocab-export', dataset: { vocabExport: 'markdown' } }, '複製今日 Markdown'),
       ffbEl('button', { type: 'button', class: 'g-vocab-export', dataset: { vocabExport: 'csv' } }, '複製今日 CSV')
     ]),
     ffbEl('div', { class: 'g-vocab-panel-list' })
   ]));
 
+  const panelEl = body.querySelector('.g-vocab-panel');
   const listEl = body.querySelector('.g-vocab-panel-list');
   const searchEl = body.querySelector('.g-vocab-search');
+  const moreLabel = body.querySelector('[data-vocab-menu="more"] .g-vocab-menu-label');
 
-  const render = () => {
+  // 摘要只在資料變動時重算（一次走訪），搜尋輸入不重算
+  const renderStats = () => {
+    const summary = typeof summarizeVocabulary === 'function' ? summarizeVocabulary(items) : null;
+    VOCAB_PANEL_STATS.forEach(([value, , key]) => {
+      const num = panelEl.querySelector(`.g-vocab-stat[data-filter="${value}"] .g-vocab-stat-num`);
+      if (num) num.textContent = String(summary?.[key] || 0);
+    });
+    const learning = summary?.learning || 0;
+    const known = summary?.known || 0;
+    panelEl.querySelector('.g-vocab-ratio')?.classList.toggle('g-empty', learning + known === 0);
+    panelEl.querySelector('.g-vocab-ratio-learning')?.style.setProperty('flex-grow', String(learning), 'important');
+    panelEl.querySelector('.g-vocab-ratio-known')?.style.setProperty('flex-grow', String(known), 'important');
+  };
+
+  const syncFilterButtons = () => {
+    panelEl.querySelectorAll('.g-vocab-tab').forEach(button => {
+      const active = button.dataset.filter === filter;
+      button.classList.toggle('g-active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+    // 選到「更多篩選」裡的項目時，收合後按鈕上仍看得到目前篩選
+    const moreActive = VOCAB_PANEL_MORE_FILTERS.find(([value]) => value === filter);
+    if (moreLabel) moreLabel.textContent = moreActive ? moreActive[1] : '更多篩選';
+    panelEl.querySelector('[data-vocab-menu="more"]')?.classList.toggle('g-active', Boolean(moreActive));
+  };
+
+  // 清單高度上限 360px，約 4 筆就頂到；筆數在 8 筆以上變來變去時外框高度不會變，不必重新量版面
+  const LAYOUT_ROWS = 8;
+  let lastLayoutRows = -1;
+  const renderList = () => {
     const visible = filterVocabularyPanelItems(items, filter, query);
     ffbClear(listEl).append(...(visible.length
       ? visible.map(item => buildVocabularyPanelItem(item))
       : [ffbEl('div', { class: 'g-hist-empty' }, getVocabularyPanelEmptyText(items, filter, query))]));
-
-    listEl.querySelectorAll('[data-vocab-delete]').forEach(button => {
-      button.addEventListener('click', async e => {
-        e.stopPropagation();
-        const id = button.dataset.vocabDelete;
-        try {
-          await deleteVocabularyEntry?.(id);
-        } catch {
-          // 刪除失敗要讓使用者看見，不能讓項目留在列表卻零回饋（WS-E A1'''）
-          button.textContent = '刪除失敗';
-          setTimeout(() => { button.textContent = '刪除'; }, 1500);
-          return;
-        }
-        items = items.filter(item => item.id !== id);
-        render();
-      });
-    });
-    listEl.querySelectorAll('[data-vocab-copy]').forEach(button => {
-      button.addEventListener('click', async e => {
-        e.stopPropagation();
-        const item = items.find(entry => entry.id === button.dataset.vocabCopy);
-        const markdown = buildVocabularyMarkdownExport?.(item ? [item] : []) || '';
-        await copyVocabularyPanelText(markdown, button, '已複製');
-      });
-    });
-    listEl.querySelectorAll('[data-vocab-status]').forEach(button => {
-      button.addEventListener('click', async e => {
-        e.stopPropagation();
-        const id = button.dataset.vocabStatus;
-        const nextStatus = button.dataset.nextStatus === 'known' ? 'known' : 'learning';
-        try {
-          const updated = await updateVocabularyEntryStatus?.(id, nextStatus);
-          if (updated) {
-            // 直接在記憶體更新剛回傳的單筆資料，避免每次切換都透過 IPC 重拉整份單字本
-            items = updateVocabularyPanelItems(items, updated);
-            render();
-          }
-        } catch {
-          button.textContent = '更新失敗';
-          setTimeout(render, 1500); // render 會由 items 重建按鈕文字（WS-E A1'''）
-        }
-      });
-    });
-    listEl.querySelectorAll('[data-vocab-review]').forEach(button => {
-      button.addEventListener('click', async e => {
-        e.stopPropagation();
-        const id = button.dataset.vocabReview;
-        try {
-          const updated = await reviewVocabularyEntry?.(id, button.dataset.reviewGrade);
-          if (updated) {
-            // 同上：直接使用寫回後的最新條目更新清單
-            items = updateVocabularyPanelItems(items, updated);
-            render();
-          }
-        } catch {
-          button.textContent = '更新失敗';
-          setTimeout(render, 1500);
-        }
-      });
-    });
+    const rows = Math.min(visible.length, LAYOUT_ROWS);
+    if (rows !== lastLayoutRows) {
+      lastLayoutRows = rows;
+      options.onLayoutChange?.();
+    }
   };
+
+  const commitItems = nextItems => {
+    items = nextItems;
+    options.onItemsChange?.(items);
+    renderStats();
+    renderList();
+  };
+
+  // 清單按鈕改用事件委派：5,000 筆時不必每次重繪都綁上萬個監聽器
+  listEl.addEventListener('click', async e => {
+    const button = e.target?.closest?.('button');
+    if (!button || !listEl.contains(button)) return;
+    e.stopPropagation();
+    const { vocabDelete, vocabCopy, vocabStatus, vocabReview } = button.dataset;
+    if (vocabDelete) {
+      try {
+        await deleteVocabularyEntry?.(vocabDelete);
+      } catch {
+        // 刪除失敗要讓使用者看見，不能讓項目留在列表卻零回饋（WS-E A1'''）
+        button.textContent = '刪除失敗';
+        setTimeout(() => { button.textContent = '刪除'; }, 1500);
+        return;
+      }
+      commitItems(items.filter(item => item.id !== vocabDelete));
+    } else if (vocabCopy) {
+      const item = items.find(entry => entry.id === vocabCopy);
+      const markdown = buildVocabularyMarkdownExport?.(item ? [item] : []) || '';
+      await copyVocabularyPanelText(markdown, button, '已複製');
+    } else if (vocabStatus || vocabReview) {
+      try {
+        const updated = vocabStatus
+          ? await updateVocabularyEntryStatus?.(vocabStatus, button.dataset.nextStatus === 'known' ? 'known' : 'learning')
+          : await reviewVocabularyEntry?.(vocabReview, button.dataset.reviewGrade);
+        // 直接在記憶體更新剛回傳的單筆資料，避免每次切換都透過 IPC 重拉整份單字本
+        if (updated) commitItems(updateVocabularyPanelItems(items, updated));
+      } catch {
+        button.textContent = '更新失敗';
+        setTimeout(renderList, 1500); // 由 items 重建按鈕文字（WS-E A1'''）
+      }
+    }
+  });
 
   searchEl.addEventListener('input', e => {
     query = e.currentTarget.value.trim().toLowerCase();
-    render();
+    renderList();
   });
 
-  body.querySelectorAll('.g-vocab-tab').forEach(button => {
+  const setMenuOpen = (name, open) => {
+    const toggle = panelEl.querySelector(`[data-vocab-menu="${name}"]`);
+    const menu = panelEl.querySelector(`[data-vocab-menu-panel="${name}"]`);
+    if (!toggle || !menu) return;
+    toggle.setAttribute('aria-expanded', String(open));
+    menu.toggleAttribute('hidden', !open);
+    options.onLayoutChange?.();
+  };
+  const openMenuName = () => panelEl.querySelector('.g-vocab-menu-toggle[aria-expanded="true"]')?.dataset.vocabMenu;
+
+  panelEl.querySelectorAll('.g-vocab-menu-toggle').forEach(toggle => {
+    toggle.addEventListener('click', e => {
+      e.stopPropagation();
+      const name = toggle.dataset.vocabMenu;
+      const willOpen = toggle.getAttribute('aria-expanded') !== 'true';
+      panelEl.querySelectorAll('.g-vocab-menu-toggle').forEach(other => setMenuOpen(other.dataset.vocabMenu, false));
+      setMenuOpen(name, willOpen);
+    });
+  });
+  // Esc 收合展開中的選單，焦點回到它的按鈕；沒有展開的選單就不攔
+  panelEl.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    const name = openMenuName();
+    if (!name) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setMenuOpen(name, false);
+    panelEl.querySelector(`[data-vocab-menu="${name}"]`)?.focus();
+  });
+
+  panelEl.querySelectorAll('.g-vocab-tab').forEach(button => {
     button.addEventListener('click', e => {
       e.stopPropagation();
-      filter = button.dataset.filter || 'today';
-      body.querySelectorAll('.g-vocab-tab').forEach(tab => tab.classList.toggle('g-active', tab === button));
-      render();
+      const next = button.dataset.filter || 'all';
+      // 從「更多篩選」選完就收合，焦點回到「更多篩選」按鈕
+      if (button.closest('[data-vocab-menu-panel="more"]')) {
+        setMenuOpen('more', false);
+        panelEl.querySelector('[data-vocab-menu="more"]')?.focus();
+      }
+      // 點目前已選的篩選不重繪（5,000 筆時重建整份清單要好幾百毫秒）
+      if (next === filter) return;
+      filter = next;
+      syncFilterButtons();
+      renderList();
     });
   });
 
-  body.querySelectorAll('[data-vocab-export]').forEach(button => {
+  panelEl.querySelectorAll('[data-vocab-export]').forEach(button => {
     button.addEventListener('click', async e => {
       e.stopPropagation();
       const todayItems = items.filter(item => isVocabularyItemFromToday?.(item));
@@ -567,7 +724,9 @@ function renderFloatingVocabularyPanel(body, initialItems) {
     });
   });
 
-  render();
+  renderStats();
+  syncFilterButtons();
+  renderList();
 }
 
 function updateVocabularyPanelItems(items, updatedItem) {
@@ -597,13 +756,7 @@ function filterVocabularyPanelItems(items, filter, query) {
     if (filter === 'learning' && item.status === 'known') return false;
     if (filter === 'known' && item.status !== 'known') return false;
     if (!query) return true;
-    const haystack = [
-      item.word,
-      item.pos,
-      item.definition,
-      ...(item.translations || [])
-    ].join(' ').toLowerCase();
-    return haystack.includes(query);
+    return getVocabularyPanelHaystack(item).includes(query);
   });
 
   if (filter === 'frequent') {
@@ -615,6 +768,23 @@ function filterVocabularyPanelItems(items, filter, query) {
   }
   if (filter === 'review' || filter === 'weak') return visible;
   return visible.slice().sort((a, b) => getVocabularyItemTime(b) - getVocabularyItemTime(a));
+}
+
+// 搜尋用的小寫字串依條目物件快取：條目一更新就是新物件，快取自然失效；5,000 筆打字時不必每鍵重組字串
+const VOCAB_PANEL_HAYSTACK_CACHE = new WeakMap();
+
+function getVocabularyPanelHaystack(item) {
+  let haystack = VOCAB_PANEL_HAYSTACK_CACHE.get(item);
+  if (haystack === undefined) {
+    haystack = [
+      item.word,
+      item.pos,
+      item.definition,
+      ...(item.translations || [])
+    ].join(' ').toLowerCase();
+    VOCAB_PANEL_HAYSTACK_CACHE.set(item, haystack);
+  }
+  return haystack;
 }
 
 function getVocabularyPanelEmptyText(items, filter, query) {
@@ -711,15 +881,78 @@ async function copyVocabularyPanelText(text, button, successText, fallbackText) 
   }
 }
 
-function positionResultCardNearFloatingBall() {
+// knownHeight：呼叫端剛算好的卡片高度（省一次強制排版）；省略就自己量
+function positionResultCardNearFloatingBall(knownHeight) {
   if (!floatingBall || !resultCard) return;
   const ballRect = floatingBall.getBoundingClientRect();
   const cardW = resultCard.offsetWidth || Math.min(500, window.innerWidth - 16);
-  const cardH = resultCard.offsetHeight || 180;
+  const cardH = knownHeight || resultCard.offsetHeight || 180;
   const left = Math.max(8, Math.min(ballRect.left - cardW - 12, window.innerWidth - cardW - 8));
   const top = Math.max(8, Math.min(ballRect.top - 20, window.innerHeight - cardH - 8));
   resultCard.style.left = `${left}px`;
   resultCard.style.top = `${top}px`;
+  // 記下這次放的位置，之後判斷使用者有沒有拖走過
+  resultCard._ffbPlacedAt = `${resultCard.style.left}|${resultCard.style.top}`;
+}
+
+// 收藏面板外框高度可能改變時（切分頁、翻面、進完成畫面、展開選單、清單筆數跨過門檻）重新放進視窗。
+// 一畫格最多做一次：每次都要強制排版量高度，5,000 列的清單量一次就是一次完整 layout。
+const FLOATING_LIBRARY_LIST_MAX = 360; // 同 content.css 的 .g-vocab-panel-list max-height
+const FLOATING_LIBRARY_LIST_MIN = 140; // 約一筆半
+let floatingLibraryRefitFrame = 0;
+
+function refitFloatingLibraryPanel() {
+  if (floatingLibraryRefitFrame) return;
+  const schedule = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : fn => setTimeout(fn, 16);
+  floatingLibraryRefitFrame = schedule(() => {
+    floatingLibraryRefitFrame = 0;
+    applyFloatingLibraryFit();
+  }) || 0;
+}
+
+// 1) 清單高度上限用量到的數字直接算（不靠 flex 鏈讓瀏覽器反覆量 5,000 列）：
+//    視窗高 − 上下各 8px − 清單以外的部分，夾在 140–360px 之間。
+// 2) 沒被拖過就照浮球旁的規則重算位置；使用者拖過就留在原地，只把超出視窗的部分往內夾。
+function applyFloatingLibraryFit() {
+  if (!resultCard || !resultCard.querySelector('.g-floating-library')) return;
+  let cardH = resultCard.offsetHeight || 0;
+  const list = resultCard.querySelector('.g-floating-tabpanel .g-vocab-panel-list');
+  const listH = list?.offsetHeight || 0;
+  if (list && cardH && listH) {
+    // 卡片有 CSS 封頂（100vh − 16px），矮視窗時 offsetHeight 是被截掉後的高度，
+    // 直接拿來減會低估「清單以外的部分」，清單縮不夠、多的變成 body 內捲動（600px 高時最後一筆跑出面板）。
+    // 改用 body 的完整內容高度（scrollHeight）換算卡片原本該有多高；同一次排版內讀，不多觸發 layout。
+    const body = resultCard.querySelector(':scope > .g-rc-body');
+    const fullCardH = body ? cardH - body.clientHeight + body.scrollHeight : cardH;
+    const other = fullCardH - listH;
+    const target = Math.round(Math.max(FLOATING_LIBRARY_LIST_MIN,
+      Math.min(FLOATING_LIBRARY_LIST_MAX, window.innerHeight - 16 - other)));
+    const current = Number.parseFloat(list.style.getPropertyValue('max-height')) || FLOATING_LIBRARY_LIST_MAX;
+    if (target !== current) list.style.setProperty('max-height', `${target}px`, 'important');
+    // 上一步已排版過，scrollHeight 不會再觸發一次；直接推算新高度，免得為了定位再量一次
+    cardH = other + Math.min(list.scrollHeight || listH, target);
+  }
+  const placed = resultCard._ffbPlacedAt;
+  if (!placed || placed === `${resultCard.style.left}|${resultCard.style.top}`) {
+    positionResultCardNearFloatingBall(cardH);
+    return;
+  }
+  const top = Number.parseFloat(resultCard.style.top) || 0;
+  resultCard.style.top = `${Math.max(8, Math.min(top, window.innerHeight - (cardH || 180) - 8))}px`;
+}
+
+// 收藏面板借用結果卡時在卡上掛 g-rc-library（只給 CSS 做「不超出視窗」的保險）。
+// 卡片之後被拿去顯示一般結果時，body 內容一定整批換掉：只監看 body 的直接子節點（不看子樹，
+// 清單重繪不會觸發），面板不在了就把 class 拿掉，不殘留到一般結果卡。
+function markResultCardAsLibrary(card) {
+  card.classList.add('g-rc-library');
+  if (card._ffbLibraryObserver || typeof MutationObserver !== 'function') return;
+  const body = card.querySelector('.g-rc-body');
+  if (!body) return;
+  card._ffbLibraryObserver = new MutationObserver(() => {
+    if (!body.querySelector(':scope > .g-floating-library')) card.classList.remove('g-rc-library');
+  });
+  card._ffbLibraryObserver.observe(body, { childList: true });
 }
 
 // 子 frame 與敏感網域不生成常駐浮球（避免每個 iframe 都長一顆球、登入頁不擾民）

@@ -41,9 +41,14 @@ function onExtensionTrigger(message, sender, sendResponse) {
   if (message?.type === 'FFB_POPUP_PAGE') {
     if (sender?.id !== chrome.runtime.id || sender?.url !== chrome.runtime.getURL('popup.html')
       || !fanFanBaIsTopFrame()) return false;
-    contentSitePolicyReady.then(ready =>
+    contentSitePolicyReady.then(ready => {
+      if (message.action === 'open-library') {
+        sendResponse(ready ? openLibraryFromPopupMessage(message.tab) : null);
+        return;
+      }
       sendResponse(ready && typeof handlePageTranslationPopupAction === 'function'
-        ? handlePageTranslationPopupAction(message) : null));
+        ? handlePageTranslationPopupAction(message) : null);
+    });
     return true;
   }
   if (!message || message.type !== 'FFB_TRIGGER') return false;
@@ -56,6 +61,16 @@ function onExtensionTrigger(message, sender, sendResponse) {
     runPageTranslationTrigger({ toggle: false });
   }
   return false;
+}
+
+// popup「複習／單字本」鈕：在這個分頁打開單字本面板。只接受 review／vocabulary 兩個分頁，
+// 其他值一律當 vocabulary；網站已停用時不開面板（同全文翻譯對 paused 的回應方式）
+function openLibraryFromPopupMessage(requestedTab) {
+  if (fanFanBaPaused) return { ok: false, paused: true };
+  if (typeof showFloatingLibraryPanel !== 'function') return { ok: false };
+  const tab = requestedTab === 'review' ? 'review' : 'vocabulary';
+  Promise.resolve(showFloatingLibraryPanel(tab)).catch(() => {});
+  return { ok: true };
 }
 
 // 快捷鍵是廣播給每個 frame 的，只讓持有鍵盤焦點的那個處理；

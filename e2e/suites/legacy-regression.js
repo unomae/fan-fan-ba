@@ -254,19 +254,17 @@ module.exports = {
         'en:due2': { id: 'en:due2', word: 'due2', count: 1, status: 'learning', createdAt: today, lastSeenAt: today, nextReviewAt: new Date(Date.now() - 1728e5).toISOString() },
         'en:known1': { id: 'en:known1', word: 'known1', count: 1, status: 'known', createdAt: today, lastSeenAt: today, reviewedAt: today } });
       const web = await s.newPage('/plain');
-      await H.openVocabPanel(web);
-      const activeTab = await web.$eval('.g-vocab-tab.g-active', el => el.dataset.filter);
-      const due = await web.$$eval('.g-vocab-panel-word', els => els.map(e => e.textContent.trim()));
-      rec.pass('§6-1 預設「今日複習」＋到期排序',
-        activeTab === 'review' && due.length > 0 && !due.includes('known1'),
-        `預設分頁=${activeTab}／清單 ${JSON.stringify(due)}（已記得的不該在此）`);
+      // 有到期單字時，收藏面板預設開「複習」分頁、一次一張卡
+      await H.openLibrary(web);
+      await web.waitForSelector('#gemini-result-card .g-review-card', { timeout: 30000 });
+      const activeTab = await web.$eval('.g-floating-tab[aria-selected="true"]', el => el.dataset.libraryAction);
+      const cardWord = () => web.$eval('#gemini-result-card .g-review-card .g-review-word', el => el.textContent.trim()).catch(() => null);
+      const firstWord = await cardWord();
 
-      // 今日複習分頁是四級評分鈕 [data-vocab-review][data-review-grade]，不是 [data-vocab-status]
+      // 複習卡要先翻面，四級評分鈕 [data-vocab-review][data-review-grade] 才出現；成功才換下一張
       const clickReview = async grade => {
-        const sel = `[data-review-grade="${grade}"]`;
-        if (!await web.locator(sel).count()) return null;
-        const id = await web.locator(sel).first().getAttribute('data-vocab-review');
-        await web.locator(sel).first().click();
+        const id = await H.reviewCardGrade(web, grade).catch(() => null);
+        if (!id) return null;
         await web.waitForTimeout(1500);
         const it = (await H.send(opt, 'get', { id })).item;
         return {
@@ -276,6 +274,12 @@ module.exports = {
       };
       // 種子是沒有評分欄位的舊條目（status learning → 初始 1 天、ease 2.5、reps 0）
       const rGood = await clickReview('good');
+      const secondWord = await cardWord();
+      // 到期排序：due2（到期 2 天）先、due1（到期 1 天）後；known1 未到期不該出現
+      const due = [firstWord, secondWord];
+      rec.pass('§6-1 有到期單字預設開「複習」分頁＋卡片依到期順序',
+        activeTab === 'review' && JSON.stringify(due) === JSON.stringify(['due2', 'due1']),
+        `預設分頁=${activeTab}／卡片先後 ${JSON.stringify(due)}（期望 ["due2","due1"]；已記得的不該在此）`);
       rec.pass('§6-2 舊條目點「記得」→ 已記得、首次約 1 天後、寫入評分欄位',
         !!rGood && rGood.status === 'known' && rGood.intervalDays === 1 && rGood.reps === 1 && rGood.ease === 2.5
           && rGood.days >= 0 && rGood.days <= 2,
@@ -286,6 +290,10 @@ module.exports = {
           && rAgain.days >= 0 && rAgain.days <= 2,
         rAgain ? `${rAgain.id}：status=${rAgain.status}、ease=${rAgain.ease}、intervalDays=${rAgain.intervalDays}、距今 ${rAgain.days} 天（期望 learning／2.3／1）` : '找不到「忘了」鈕');
 
+      // 錯題回看在「單字本」分頁的「更多篩選」裡
+      await web.click('[data-library-action="vocabulary"]');
+      await web.waitForSelector('.g-vocab-panel-list', { timeout: 10000 });
+      await web.click('[data-vocab-menu="more"]');
       await web.click('[data-filter="weak"]');
       await web.waitForTimeout(800);
       const weak = await web.$$eval('.g-vocab-panel-word', els => els.map(e => e.textContent.trim()));

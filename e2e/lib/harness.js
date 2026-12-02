@@ -145,12 +145,27 @@ async function openLibrary(page) {
   await page.waitForSelector('#gemini-result-card.g-show', { timeout: 10000 });
   await page.waitForTimeout(400);
 }
-// 一律走「浮球 → 收藏/紀錄 → 單字本」：樂觀直點 vocabulary 會空等到逾時
+// 一律走「浮球 → 收藏/紀錄 → 點「單字本」分頁」：收藏面板有到期單字時預設開「複習」分頁，
+// 不點分頁就等不到清單；樂觀直點 vocabulary（不先開面板）也會空等到逾時
 async function openVocabPanel(page) {
   await openLibrary(page);
   await clickStable(page, '[data-library-action="vocabulary"]', 250);
   await page.waitForSelector('.g-vocab-panel-list', { timeout: 30000 });
   await page.waitForTimeout(500);
+}
+// 複習分頁的卡片：未翻面就先點卡片翻面，再點指定評分；回傳被評分的單字 id。
+// 只負責「點」，寫入結果由呼叫端自己讀 storage 驗。
+async function reviewCardGrade(page, grade) {
+  const card = page.locator('#gemini-result-card .g-review-card');
+  await card.waitFor({ state: 'visible', timeout: 20000 });
+  if (await card.getAttribute('aria-expanded') !== 'true') await card.click();
+  const sel = `#gemini-result-card .g-review-grade[data-review-grade="${grade}"]`;
+  await page.waitForSelector(sel, { state: 'visible', timeout: 10000 });
+  const id = await page.locator(sel).getAttribute('data-vocab-review');
+  await page.locator(sel).click();
+  // 成功才換下一張：等這個 id 的評分鈕消失（換張或進完成畫面）
+  await page.waitForFunction(x => !document.querySelector(`.g-review-grade[data-vocab-review="${x}"]`), id, { timeout: 15000 });
+  return id;
 }
 // options 是分頁版面；#vocabularyBackupStatus 沒字時零尺寸會被判 hidden，
 // 所以用按鈕當就緒訊號
@@ -320,7 +335,7 @@ async function reloadExtension(ctx, extId) {
 module.exports = {
   loadConfig, buildPages, serve, launch, createRecorder,
   send, seed, listWords, snapshots,
-  clickStable, waitBallReady, expandBall, clickBallItem, openLibrary, openVocabPanel, openOptionsPanel, openBackupTab, importVocabFile,
+  clickStable, waitBallReady, expandBall, clickBallItem, openLibrary, openVocabPanel, reviewCardGrade, openOptionsPanel, openBackupTab, importVocabFile,
   isoHoursAgo, DEFAULT_EXT_ID,
   // 只給 tests/e2e-sw-check.test.js 用假 context 驗失敗路徑
   assertCurrentServiceWorker, withTimeout,

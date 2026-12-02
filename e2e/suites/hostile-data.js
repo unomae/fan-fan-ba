@@ -123,6 +123,8 @@ module.exports = {
       // 剪貼簿 API 要頁面在前景才讀得到；多分頁時不 bringToFront 會拿到空字串（會變成假 FAIL）
       await web.bringToFront();
       await H.openVocabPanel(web);
+      // 匯出鈕收在「匯出」展開列裡，先展開才點得到
+      await web.click('[data-vocab-menu="export"]');
       await web.click('[data-vocab-export="csv"]');
       await web.waitForTimeout(1500);
       let csv = '';

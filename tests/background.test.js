@@ -750,3 +750,66 @@ describe('Background module', () => {
     });
   });
 });
+
+// 「更多動作」選單的「編輯動作…」：OPEN_OPTIONS 帶分類時開到設定頁該分類；只接受白名單內的分類
+describe('OPEN_OPTIONS 分類', () => {
+  const listener = chrome.runtime.onMessage.addListener.mock.calls[0][0];
+  const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+  const send = request => listener({ type: 'OPEN_OPTIONS', ...request }, { id: chrome.runtime.id }, jest.fn());
+  let oldGetContexts;
+
+  beforeEach(() => {
+    oldGetContexts = chrome.runtime.getContexts;
+    chrome.runtime.openOptionsPage.mockClear();
+    chrome.tabs.create.mockReset().mockResolvedValue({});
+    chrome.tabs.update.mockReset().mockResolvedValue({});
+    chrome.windows.update.mockReset().mockResolvedValue({});
+  });
+
+  afterEach(() => {
+    chrome.runtime.getContexts = oldGetContexts;
+  });
+
+  it('不帶或帶白名單外的分類：照舊開設定頁首頁，不另開分頁', async () => {
+    chrome.runtime.getContexts = jest.fn().mockResolvedValue([]);
+    for (const section of [undefined, 'general', '../popup.html', 'actions#x', { toString: () => 'actions' }, ['actions']]) {
+      send(section === undefined ? {} : { section });
+    }
+    await flush();
+    expect(chrome.runtime.openOptionsPage).toHaveBeenCalledTimes(6);
+    expect(chrome.runtime.getContexts).not.toHaveBeenCalled();
+    expect(chrome.tabs.create).not.toHaveBeenCalled();
+    expect(chrome.tabs.update).not.toHaveBeenCalled();
+  });
+
+  it('帶 actions、設定頁沒開：開新分頁到 options.html#actions', async () => {
+    chrome.runtime.getContexts = jest.fn().mockResolvedValue([
+      { tabId: 7, windowId: 1, documentUrl: 'chrome-extension://mock-id/popup.html' }
+    ]);
+    send({ section: 'actions' });
+    await flush();
+    expect(chrome.tabs.create).toHaveBeenCalledWith({ url: 'chrome-extension://mock-id/options.html#actions' });
+    expect(chrome.tabs.update).not.toHaveBeenCalled();
+    expect(chrome.runtime.openOptionsPage).not.toHaveBeenCalled();
+  });
+
+  it('帶 actions、設定頁已開著：切到那個分頁並換成 #actions，不另開', async () => {
+    chrome.runtime.getContexts = jest.fn().mockResolvedValue([
+      { tabId: 12, windowId: 3, documentUrl: 'chrome-extension://mock-id/options.html#general' }
+    ]);
+    send({ section: 'actions' });
+    await flush();
+    expect(chrome.tabs.update).toHaveBeenCalledWith(12, { url: 'chrome-extension://mock-id/options.html#actions', active: true });
+    expect(chrome.windows.update).toHaveBeenCalledWith(3, { focused: true });
+    expect(chrome.tabs.create).not.toHaveBeenCalled();
+  });
+
+  it('開分頁失敗時退回開設定頁首頁', async () => {
+    chrome.runtime.getContexts = undefined;
+    chrome.tabs.create.mockRejectedValue(new Error('boom'));
+    send({ section: 'actions' });
+    await flush(); await flush();
+    expect(chrome.tabs.create).toHaveBeenCalledWith({ url: 'chrome-extension://mock-id/options.html#actions' });
+    expect(chrome.runtime.openOptionsPage).toHaveBeenCalledTimes(1);
+  });
+});

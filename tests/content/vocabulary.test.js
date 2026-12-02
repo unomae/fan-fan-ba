@@ -460,3 +460,80 @@ describe('Vocabulary four-grade review scheduling', () => {
       .toEqual({ again: 1, hard: 8, good: 18, easy: 23 });
   });
 });
+
+// 面板三格數字與 popup 共用的摘要：純函式、一次走訪
+describe('summarizeVocabulary', () => {
+  // 台北 2026-05-26 12:00（UTC 04:00）
+  const NOW = Date.parse('2026-05-26T12:00:00+08:00');
+  const summarize = (items, now = NOW) => {
+    const { context } = createVocabularyContext();
+    return JSON.parse(JSON.stringify(context.summarizeVocabulary(items, now)));
+  };
+  const entry = (id, fields = {}) => ({ id: `en:${id}`, word: id, ...fields });
+
+  it('returns zeros and an empty seven-day week for an empty list', () => {
+    const summary = summarize([]);
+    expect(summary).toMatchObject({ total: 0, due: 0, learning: 0, known: 0, today: 0 });
+    expect(summary.week.map(day => day.date)).toEqual([
+      '2026-05-20', '2026-05-21', '2026-05-22', '2026-05-23', '2026-05-24', '2026-05-25', '2026-05-26'
+    ]);
+    expect(summary.week.every(day => day.count === 0)).toBe(true);
+    expect(summarize(undefined).total).toBe(0);
+  });
+
+  it('counts learning／known by status and due with the same rule as the review queue', () => {
+    const items = [
+      entry('a', { status: 'learning', createdAt: '2026-05-26T01:00:00.000Z', nextReviewAt: '2026-05-25T00:00:00.000Z' }),
+      entry('b', { status: 'known', createdAt: '2026-05-20T01:00:00.000Z', nextReviewAt: '2026-06-20T00:00:00.000Z' }),
+      entry('c', { createdAt: '2026-05-24T01:00:00.000Z' }) // 沒有 status：跟清單一樣算還不熟
+    ];
+    const { context } = createVocabularyContext();
+    const queueDue = context.buildVocabularyReviewQueue(items, { now: NOW, limit: 50 }).filter(item => item.due).length;
+    const summary = summarize(items);
+    expect(summary).toMatchObject({ total: 3, learning: 2, known: 1, due: queueDue });
+    expect(queueDue).toBe(2);
+  });
+
+  it('counts every due item even past the 50-item review list limit', () => {
+    const items = Array.from({ length: 60 }, (_, i) => entry(`w${i}`, {
+      status: 'learning', createdAt: '2026-05-01T00:00:00.000Z', nextReviewAt: '2026-05-02T00:00:00.000Z'
+    }));
+    expect(summarize(items).due).toBe(60);
+  });
+
+  it('reports all-known lists without learning entries', () => {
+    const items = [entry('a', { status: 'known' }), entry('b', { status: 'known' })];
+    expect(summarize(items)).toMatchObject({ total: 2, known: 2, learning: 0 });
+  });
+
+  it('splits days at Taipei midnight, matching isVocabularyItemFromToday', () => {
+    const items = [
+      entry('before', { createdAt: '2026-05-25T15:59:59.000Z' }), // 台北 05-25 23:59:59
+      entry('after', { createdAt: '2026-05-25T16:00:00.000Z' }), // 台北 05-26 00:00:00
+      entry('legacy', { lastSeenAt: '2026-05-26T02:00:00.000Z' }) // 沒有 createdAt：today 用 lastSeenAt，week 不計
+    ];
+    const summary = summarize(items);
+    expect(summary.today).toBe(2);
+    expect(summary.week.at(-2)).toEqual({ date: '2026-05-25', count: 1 });
+    expect(summary.week.at(-1)).toEqual({ date: '2026-05-26', count: 1 });
+    expect(summary.week.reduce((sum, day) => sum + day.count, 0)).toBe(2);
+
+    // 與 isVocabularyItemFromToday 逐筆一致（系統時間固定在 NOW）
+    jest.useFakeTimers().setSystemTime(new Date(NOW));
+    const { context } = createVocabularyContext();
+    expect(items.filter(item => context.isVocabularyItemFromToday(item))).toHaveLength(summary.today);
+    jest.useRealTimers();
+  });
+
+  it('ignores createdAt outside the seven-day window and unparsable dates', () => {
+    const items = [
+      entry('old', { createdAt: '2026-05-19T03:00:00.000Z' }), // 台北 05-19：第 8 天前
+      entry('bad', { createdAt: 'not-a-date' }),
+      entry('edge', { createdAt: '2026-05-19T16:00:00.000Z' }) // 台北 05-20 00:00：窗格第一天
+    ];
+    const summary = summarize(items);
+    expect(summary.week[0]).toEqual({ date: '2026-05-20', count: 1 });
+    expect(summary.week.reduce((sum, day) => sum + day.count, 0)).toBe(1);
+    expect(summary.total).toBe(3);
+  });
+});

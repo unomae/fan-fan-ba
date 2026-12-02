@@ -304,7 +304,10 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       reply({ error: '請求來源不正確' });
       return false;
     }
-    chrome.runtime.openOptionsPage();
+    // section 只接受白名單內的分類；其他值（含非字串）一律當成沒帶，開設定頁首頁
+    const section = OPTIONS_PAGE_SECTIONS.has(request.section) ? request.section : '';
+    if (section) openOptionsSection(section).catch(() => chrome.runtime.openOptionsPage());
+    else chrome.runtime.openOptionsPage();
     reply({});
   }
   if (request.type === 'OBSIDIAN_URI') {
@@ -450,6 +453,29 @@ function recordAiDiagnostics(request) {
 
 function recordDiagnosticError() {
   Storage.recordDiagnosticEvent?.('error')?.catch?.(() => {});
+}
+
+// OPEN_OPTIONS 可以指定的設定頁分類（對應 options.html 的 data-panel-content）；白名單外的值當成沒帶
+const OPTIONS_PAGE_SECTIONS = new Set(['actions']);
+
+// 開設定頁並直接切到某個分類：options/navigation.js 會依網址 hash 切分類（含 hashchange）。
+// openOptionsPage() 不能帶 hash，所以設定頁已開著就把那個分頁換成帶 hash 的網址並切過去，沒開才另開分頁。
+async function openOptionsSection(section) {
+  const base = chrome.runtime.getURL('options.html');
+  const url = `${base}#${section}`;
+  const contexts = typeof chrome.runtime.getContexts === 'function'
+    ? await chrome.runtime.getContexts({ contextTypes: ['TAB'] })
+    : [];
+  const existing = (contexts || []).find(context => Number.isInteger(context.tabId) && context.tabId >= 0
+    && String(context.documentUrl || '').split('#', 1)[0] === base);
+  if (existing) {
+    await chrome.tabs.update(existing.tabId, { url, active: true });
+    if (Number.isInteger(existing.windowId) && existing.windowId >= 0) {
+      await chrome.windows.update(existing.windowId, { focused: true });
+    }
+    return;
+  }
+  await chrome.tabs.create({ url });
 }
 
 function isTrustedExtensionSender(sender = {}) {
