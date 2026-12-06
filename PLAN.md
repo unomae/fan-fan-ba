@@ -38,6 +38,7 @@
   - **現況**：14 片完成，2026-12-03 已併回 master（人驗前先併），版號 v1.12.0。2026-12-03 量測（macOS）：jest 57 suites／1017 tests 全過；e2e 49 案＝45 PASS／0 FAIL／4 PARTIAL（PARTIAL 同改版前）。Windows 尚未重跑全量 e2e。
   - **接續**：KAKA 照 `MANUAL-QA.md`〈2026-12 介面重構（v1.12.0）〉人驗，有問題直接在 master 修 → 全過後本項搬 `CHANGELOG.md`。
   - **詳情**：`CHANGELOG.md` 2026-12-03；`design.md` §1.5、§8 與浮層 UI 節；`MANUAL-QA.md`〈2026-12 介面重構（v1.12.0）〉
+  - **對照**：跨機追蹤掛在上層工作區 PLAN 的 `P-80`，兩邊狀態要一起更新。
 
 ### 內建翻譯 provider
 
