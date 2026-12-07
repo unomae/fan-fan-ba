@@ -204,8 +204,22 @@
     .pdf-options[hidden] { display: none; }
     .pdf-options .text-button { flex: 1; min-height: 28px; }
 
-    .pdf-status { padding: 4px 14px 0; color: var(--text-muted); font-size: 12px; }
-    .pdf-status[hidden] { display: none; }
+    .pdf-status,
+    .library-status { padding: 4px 14px 0; color: var(--text-muted); font-size: 12px; }
+    .pdf-status[hidden],
+    .library-status[hidden] { display: none; }
+
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+      border: 0;
+    }
 
     /* 只有功能會壞掉時才出現 */
     .alert {
@@ -330,15 +344,30 @@
 
     .model-item.active .model-badge { color: var(--accent-text); background: var(--surface); }
 
-    .shortcuts { padding: 6px 12px 10px; }
-    .shortcuts .section-head { margin-bottom: 0; }
-
-    .shortcut-row {
+    /* 快捷鍵縮成一列：「快捷鍵」＋各鍵帽＋「變更」 */
+    .shortcuts {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 2px 2px;
+      gap: 6px;
+      padding: 6px 12px 10px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    #shortcutLabel { flex-shrink: 0; font-weight: 600; }
+
+    #shortcutList {
+      display: flex;
+      flex: 1;
+      min-width: 0;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .shortcut-row {
+      display: inline-flex;
+      align-items: center;
       font-size: 12px;
     }
 
@@ -373,7 +402,7 @@
     <p class="summary-date" id="summaryDate"></p>
     <p class="summary-title" id="summaryTitle" role="status">讀取中…</p>
     <p class="summary-sub" id="summarySub"></p>
-    <div class="summary-chart" id="summaryChart" role="img" hidden></div>
+    <div class="summary-chart" id="summaryChart" role="list" hidden></div>
   </section>
 
   <div class="page-translation">
@@ -388,9 +417,10 @@
   </div>
 
   <div class="quick-actions">
-    <button class="outline-button" id="openLibrary" type="button" aria-describedby="pageTranslationStatus" disabled>單字本</button>
+    <button class="outline-button" id="openLibrary" type="button" aria-describedby="openLibraryStatus" disabled>單字本</button>
     <button class="outline-button disclosure" id="pdfToggle" type="button" aria-expanded="false" aria-controls="pdfOptions">開 PDF</button>
   </div>
+  <p class="library-status" id="openLibraryStatus" role="status" hidden></p>
   <div class="pdf-options" id="pdfOptions" hidden>
     <button class="text-button" id="openCurrentPdf" type="button">開啟目前 PDF</button>
     <button class="text-button" id="openLocalPdf" type="button">選擇本機 PDF</button>
@@ -410,17 +440,16 @@
 
   <!-- 實際綁定以 chrome.commands.getAll() 為準，使用者可在瀏覽器改 -->
   <div class="shortcuts">
-    <div class="section-head">
-      <span id="shortcutLabel">快捷鍵</span>
-      <button class="text-button" id="openShortcuts" type="button">變更</button>
-    </div>
+    <span id="shortcutLabel">快捷鍵</span>
     <div id="shortcutList"></div>
+    <button class="text-button" id="openShortcuts" type="button">變更</button>
   </div>
 
   <script src="models.js"></script>
   <!-- 只為了用 summarizeVocabulary（純函式）；該檔頂層只有宣告，載入時不執行任何動作 -->
   <script src="content/vocabulary.js"></script>
   <script src="storage.js"></script>
+  <script src="shortcuts.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

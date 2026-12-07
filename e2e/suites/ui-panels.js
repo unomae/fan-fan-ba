@@ -251,6 +251,144 @@ module.exports = {
         `視窗 1280x${m.vh}／卡片 top ${m.top}、bottom ${m.bottom}／清單 ${m.rows} 筆，捲到底後最後一筆 bottom ${m.lastBottom}`);
     } catch (e) { rec.fail('T10 單字本分頁在矮視窗不超出畫面', 'EXCEPTION ' + e.message); }
 
+    // ── T11：「更多動作」選單按數字鍵 2 執行第二個動作且不外洩到網頁（v1.12.0 §4 2-3）──
+    try {
+      const web = await s.newPage('/plain', { width: 1280, height: 800 });
+      await H.waitBallReady(web);
+      await web.evaluate(() => {
+        window.__ffbDigits = [];
+        for (const t of ['keydown', 'keyup']) {
+          document.addEventListener(t, e => { if (/^[0-9]$/.test(e.key)) window.__ffbDigits.push(`${t}:${e.key}`); });
+        }
+        const el = document.querySelector('#p2');
+        const r = document.createRange();
+        r.selectNodeContents(el);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(r);
+        el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, view: window }));
+      });
+      await web.waitForSelector('#gemini-ai-toolbar .g-more', { timeout: 10000 });
+      await web.waitForTimeout(300);
+      await web.click('#gemini-ai-toolbar .g-more', { force: true });
+      await web.waitForSelector('.g-action-menu .g-am-run', { timeout: 8000 });
+      const second = await web.evaluate(() => {
+        const runs = [...document.querySelectorAll('.g-action-menu .g-am-run')];
+        runs[0]?.focus();
+        return runs[1]?.querySelector('.g-am-name')?.textContent.trim() || '';
+      });
+      await web.keyboard.press('2');
+      await web.waitForSelector('#gemini-result-card.g-show', { timeout: 10000 });
+      await web.waitForTimeout(300);
+      const after = await web.evaluate(() => ({
+        menuOpen: !!document.querySelector('.g-action-menu'),
+        tag: document.querySelector('#gemini-result-card .g-rc-tag')?.textContent.trim() || '',
+        digits: window.__ffbDigits
+      }));
+      await web.close();
+      rec.pass('T11 更多動作選單按數字鍵 2 執行第二個動作且按鍵不外洩',
+        !after.menuOpen && !!second && !!after.tag && second.startsWith(after.tag) && after.digits.length === 0,
+        `第二個＝${second}／結果卡標籤＝${after.tag}／選單仍開=${after.menuOpen}／網頁收到數字鍵=${JSON.stringify(after.digits)}`);
+    } catch (e) { rec.fail('T11 更多動作選單按數字鍵 2 執行第二個動作且按鍵不外洩', 'EXCEPTION ' + e.message); }
+
+    // ── T12：單字本搜尋欄獨占一列，寬度至少達面板內容寬 80%（v1.12.0 §4 3-2）──
+    try {
+      const now = Date.now();
+      const items = {};
+      for (let i = 0; i < 24; i++) {
+        const id = `en:wide${String(i).padStart(2, '0')}`;
+        items[id] = { id, word: `wide${String(i).padStart(2, '0')}`, count: 1, status: i % 2 ? 'learning' : 'known',
+          translations: ['寬'], createdAt: new Date(now - i * 36e5).toISOString(),
+          lastSeenAt: new Date(now - i * 36e5).toISOString() };
+      }
+      await H.seed(opt, items);
+      const web = await s.newPage('/plain', { width: 1280, height: 900 });
+      await H.openVocabPanel(web);
+      const dims = await web.evaluate(() => {
+        const panel = document.querySelector('.g-vocab-panel');
+        const search = document.querySelector('.g-vocab-search');
+        const cs = getComputedStyle(panel);
+        const contentW = panel.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        const searchW = search.getBoundingClientRect().width;
+        return { searchW: Math.round(searchW), contentW: Math.round(contentW), ratio: contentW ? searchW / contentW : 0 };
+      });
+      await web.close();
+      rec.pass('T12 單字本搜尋欄寬度至少達面板內容寬 80%',
+        dims.contentW > 0 && dims.ratio >= 0.8,
+        `搜尋欄 ${dims.searchW}px／面板內容 ${dims.contentW}px（${Math.round(dims.ratio * 100)}%）`);
+    } catch (e) { rec.fail('T12 單字本搜尋欄寬度至少達面板內容寬 80%', 'EXCEPTION ' + e.message); }
+
+    // ── T13：種 3 筆到期單字，連評三張複習卡，回單字本確認三格數字更新（v1.12.0 §4 3-3）──
+    try {
+      const past = '2026-05-01T00:00:00.000Z';
+      await H.seed(opt, {
+        'en:card1': { id: 'en:card1', word: 'card1', status: 'learning', translations: ['卡一'], createdAt: past, lastSeenAt: past, nextReviewAt: past },
+        'en:card2': { id: 'en:card2', word: 'card2', status: 'learning', translations: ['卡二'], createdAt: past, lastSeenAt: past, nextReviewAt: past },
+        'en:card3': { id: 'en:card3', word: 'card3', status: 'learning', translations: ['卡三'], createdAt: past, lastSeenAt: past, nextReviewAt: past }
+      });
+      const web = await s.newPage('/plain', { width: 1280, height: 900 });
+      await H.openLibrary(web);
+      await H.reviewCardGrade(web, 'good');
+      await H.reviewCardGrade(web, 'good');
+      await H.reviewCardGrade(web, 'easy');
+      await web.waitForSelector('.g-review-done-title', { state: 'visible', timeout: 10000 });
+      const doneText = (await web.locator('.g-review-done-title').textContent()).trim();
+      await H.clickStable(web, '[data-library-action="vocabulary"]', 250);
+      await web.waitForSelector('.g-vocab-stats', { state: 'visible', timeout: 10000 });
+      const stats = await web.evaluate(() => ({
+        due: document.querySelector('.g-vocab-stat[data-filter="review"] .g-vocab-stat-num')?.textContent.trim(),
+        learning: document.querySelector('.g-vocab-stat[data-filter="learning"] .g-vocab-stat-num')?.textContent.trim(),
+        known: document.querySelector('.g-vocab-stat[data-filter="known"] .g-vocab-stat-num')?.textContent.trim()
+      }));
+      await web.close();
+      rec.pass('T13 複習卡連評 3 張進完成畫面，回單字本三格數字同步更新',
+        doneText === '今天複習完了' && stats.due === '0' && stats.learning === '0' && stats.known === '3',
+        `完成畫面「${doneText}」／三格數字 ${JSON.stringify(stats)}`);
+    } catch (e) { rec.fail('T13 複習卡連評 3 張進完成畫面，回單字本三格數字同步更新', 'EXCEPTION ' + e.message); }
+
+    // ── T14：Popup 複習鈕：擴充頁面停用並顯示原因；一般網頁打開複習分頁（v1.12.0 §4 4-3）──
+    try {
+      const past = '2026-05-01T00:00:00.000Z';
+      await H.seed(opt, {
+        'en:popdue': { id: 'en:popdue', word: 'popdue', status: 'learning', translations: ['到期字'], createdAt: past, lastSeenAt: past, nextReviewAt: past }
+      });
+      const web = await s.newPage('/plain', { width: 1280, height: 800 });
+      await H.waitBallReady(web);
+      const popup = await s.ctx.newPage();
+      await popup.setViewportSize({ width: 380, height: 640 });
+      await popup.goto(`chrome-extension://${s.cfg.extId}/popup.html`, { waitUntil: 'domcontentloaded' });
+      await popup.waitForFunction(() => {
+        const st = document.getElementById('openLibraryStatus');
+        return !!(st && !st.hidden && st.textContent.trim());
+      }, null, { timeout: 10000 });
+      const onExtPage = await popup.evaluate(() => ({
+        disabled: document.getElementById('openLibrary')?.disabled,
+        reason: document.getElementById('openLibraryStatus')?.textContent.trim() || ''
+      }));
+      // 擴充頁未宣告 tabs 權限，不能用 { url } 濾分頁；先把目標網頁切前景，再用同視窗 active tab（與 popup.js 一致）
+      await web.bringToFront();
+      await web.waitForTimeout(300);
+      const resp = await popup.evaluate(async () => {
+        const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+        if (!tabs.length) return { error: 'no active tab' };
+        return chrome.tabs.sendMessage(tabs[0].id, { type: 'FFB_POPUP_PAGE', action: 'open-library', tab: 'review' }, { frameId: 0 })
+          .catch(err => ({ error: err.message, tabId: tabs[0].id }));
+      });
+      if (!resp?.ok) throw new Error(`open-library 失敗：${JSON.stringify(resp)}`);
+      await web.waitForSelector('#gemini-result-card.g-show .g-review-card', { timeout: 10000 });
+      const webState = await web.evaluate(() => ({
+        shown: !!document.querySelector('#gemini-result-card.g-show'),
+        tab: document.querySelector('.g-floating-tab[aria-selected="true"]')?.dataset.libraryAction,
+        hasCard: !!document.querySelector('.g-review-card')
+      }));
+      await popup.close();
+      await web.close();
+      rec.pass('T14 Popup 複習鈕：擴充頁停用顯示原因、一般網頁打開複習分頁',
+        onExtPage.disabled === true && /無法在這個分頁開啟單字本/.test(onExtPage.reason)
+          && resp?.ok === true && webState.shown && webState.tab === 'review' && webState.hasCard,
+        `擴充頁=${JSON.stringify(onExtPage)}／訊息=${JSON.stringify(resp)}／網頁=${JSON.stringify(webState)}`);
+    } catch (e) { rec.fail('T14 Popup 複習鈕：擴充頁停用顯示原因、一般網頁打開複習分頁', 'EXCEPTION ' + e.message); }
+
     // ── T9：單字本「已匯出」badge ──
     try {
       await H.seed(opt, {

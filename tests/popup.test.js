@@ -9,9 +9,10 @@ describe('Popup module', () => {
     document.body.innerHTML = `
       <section id="vocabSummary">
         <p id="summaryDate"></p><p id="summaryTitle">讀取中…</p><p id="summarySub"></p>
-        <div id="summaryChart" role="img" hidden></div>
+        <div id="summaryChart" role="list" hidden></div>
       </section>
-      <button id="openLibrary" disabled>單字本</button>
+      <button id="openLibrary" aria-describedby="openLibraryStatus" disabled>單字本</button>
+      <p id="openLibraryStatus" hidden></p>
       <button id="pdfToggle" aria-expanded="false" aria-controls="pdfOptions"></button>
       <div id="pdfOptions" hidden><button id="openCurrentPdf"></button><button id="openLocalPdf"></button></div>
       <p id="pdfPopupStatus" hidden></p>
@@ -75,9 +76,18 @@ describe('Popup module', () => {
       expect(document.getElementById('keyAlertText').textContent).toBe('選字等功能缺少 Groq API Key');
     });
 
-    it('「填寫金鑰」直接開到設定頁的模型分類', () => {
+    it('「填寫金鑰」優先透過 OPEN_OPTIONS 重用設定頁並跳到模型分類，失敗才退回 tabs.create', async () => {
       chrome.runtime.getURL = jest.fn(path => `chrome-extension://id/${path}`);
+      chrome.runtime.sendMessage.mockReset().mockResolvedValueOnce({});
+      chrome.tabs.create.mockReset();
       document.getElementById('keyAlertAction').click();
+      await Promise.resolve();
+      expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: 'OPEN_OPTIONS', section: 'model' });
+      expect(chrome.tabs.create).not.toHaveBeenCalled();
+
+      chrome.runtime.sendMessage.mockRejectedValueOnce(new Error('sw sleeping'));
+      document.getElementById('keyAlertAction').click();
+      await new Promise(resolve => setTimeout(resolve, 0));
       expect(chrome.tabs.create).toHaveBeenCalledWith({ url: 'chrome-extension://id/options.html#model' });
     });
   });
@@ -223,17 +233,29 @@ describe('Popup module', () => {
       expect(text('summarySub')).toBe('3 個等你複習');
     });
 
-    it('長條高度跟數量成比例，最大值滿高、0 留 2px，今天那根有標記', async () => {
+    it('長條高度跟數量成比例，最大值滿高、0 留 2px，今天那根有標記，且不被 role="img" 遮蔽子元素說明', async () => {
       await loadSummary({ ok: true, items: SAMPLE });
       const chart = document.getElementById('summaryChart');
       expect(chart.hidden).toBe(false);
-      expect(chart.getAttribute('role')).toBe('img');
+      expect(chart.getAttribute('role')).toBe('list');
       expect(chart.getAttribute('aria-label')).toBe('近 7 天新收單字：共 7 個，今天 4 個');
+      const cols = [...chart.querySelectorAll('.summary-bar-col')];
+      expect(cols.every(col => col.getAttribute('role') === 'listitem')).toBe(true);
+      expect(cols[3].getAttribute('aria-label')).toBe('星期日，1 個');
       expect(bars().map(bar => bar.style.height)).toEqual(['2px', '2px', '2px', '9px', '2px', '18px', '36px']);
       expect(bars().map(bar => bar.classList.contains('is-today'))).toEqual([false, false, false, false, false, false, true]);
       expect([...chart.querySelectorAll('.summary-day')].map(el => el.textContent)).toEqual(['四', '五', '六', '日', '一', '二', '三']);
       expect(bars()[3].getAttribute('aria-label')).toBe('星期日，1 個');
       expect(bars()[3].title).toBe('星期日，1 個');
+    });
+
+    it('缺 createdAt 的舊單字，今日標題與 7 天長條圖今天那根數字一致', async () => {
+      const legacy = [{ id: 'en:old', word: 'old', status: 'learning', lastSeenAt: '2026-12-02T03:00:00.000Z' }];
+      await loadSummary({ ok: true, items: legacy });
+      expect(text('summaryTitle')).toBe('今天收了 1 個字');
+      const chart = document.getElementById('summaryChart');
+      expect(chart.hidden).toBe(false);
+      expect(chart.getAttribute('aria-label')).toBe('近 7 天新收單字：共 1 個，今天 1 個');
     });
 
     it('今天沒收、沒有到期：換成對應文案；近 7 天全 0 不畫圖', async () => {
@@ -363,10 +385,16 @@ describe('Popup module', () => {
       expect(doc.getElementById('toggleModelList').getAttribute('aria-expanded')).toBe('false');
     });
 
-    it('先載入 content/vocabulary.js 再載入 popup.js', () => {
+    it('先載入 content/vocabulary.js 與 shortcuts.js 再載入 popup.js，且快捷鍵區為單列', () => {
       const scripts = [...doc.querySelectorAll('script[src]')].map(el => el.getAttribute('src'));
       expect(scripts.indexOf('content/vocabulary.js')).toBeGreaterThan(-1);
       expect(scripts.indexOf('content/vocabulary.js')).toBeLessThan(scripts.indexOf('popup.js'));
+      expect(scripts.indexOf('shortcuts.js')).toBeGreaterThan(-1);
+      expect(scripts.indexOf('shortcuts.js')).toBeLessThan(scripts.indexOf('popup.js'));
+      // 快捷鍵區塊為單列（無 .section-head 分行包裝），且 #summaryChart 用 role="list"
+      expect(doc.querySelector('.shortcuts .section-head')).toBeNull();
+      expect(doc.getElementById('summaryChart').getAttribute('role')).toBe('list');
+      expect(doc.getElementById('openLibraryStatus')).not.toBeNull();
     });
   });
 
@@ -443,25 +471,28 @@ describe('Popup module', () => {
       expect(text('pageTranslationStatus')).toContain('無法在這個分頁開啟單字本');
     });
 
-    it('目前分頁收不到訊息就停用，原因寫在主按鈕下方', async () => {
+    it('目前分頁收不到訊息就停用，按鈕下方顯示原因', async () => {
       pageStatus = new Error('Could not establish connection');
       await prepare();
       expect(button().disabled).toBe(true);
-      expect(text('pageTranslationStatus')).toContain('目前無法在這個分頁翻譯');
+      expect(document.getElementById('openLibraryStatus').hidden).toBe(false);
+      expect(text('openLibraryStatus')).toContain('目前無法在這個分頁開啟單字本');
     });
 
-    it('網站已停用時停用', async () => {
+    it('網站已停用時停用，按鈕下方顯示停用原因', async () => {
       pageStatus = { documentKey: 'document-1', paused: true };
       await prepare();
       expect(button().disabled).toBe(true);
-      expect(text('pageTranslationStatus')).toContain('停用');
+      expect(document.getElementById('openLibraryStatus').hidden).toBe(false);
+      expect(text('openLibraryStatus')).toContain('停用');
     });
 
-    it('單字本讀不到時寫「單字本」，仍可按', async () => {
+    it('單字本讀不到時寫「單字本」，仍可按且隱藏停用原因', async () => {
       vocabResponse = { ok: false };
       await prepare();
       expect(button().textContent).toBe('單字本');
       expect(button().disabled).toBe(false);
+      expect(document.getElementById('openLibraryStatus').hidden).toBe(true);
     });
   });
 
@@ -522,6 +553,33 @@ describe('Popup module', () => {
       const { sendResponse } = await send(listener, { tab: 'review' });
       expect(context.showFloatingLibraryPanel).not.toHaveBeenCalled();
       expect(sendResponse).toHaveBeenCalledWith({ ok: false, paused: true });
+    });
+
+    it('開啟面板拋出例外時不靜默回 ok，改回 ok:false 與錯誤訊息', async () => {
+      const { context, listener } = await loadMain();
+      const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      context.showFloatingLibraryPanel = jest.fn(async () => { throw new Error('panel boom'); });
+      const { sendResponse } = await send(listener, { tab: 'review' });
+      expect(sendResponse).toHaveBeenCalledWith({ ok: false, error: '無法開啟單字本面板' });
+      warnSpy.mockRestore();
+    });
+
+    it('舊版 Chrome（tabs.sendMessage 未帶 sender.url）只要同擴充 id／origin 仍放行；其他頁面或外部來源一律拒絕', async () => {
+      const { context, listener } = await loadMain();
+      const okResp = jest.fn();
+      const legacySender = { id: chrome.runtime.id, origin: chrome.runtime.getURL('').replace(/\/$/, '') };
+      expect(listener({ type: 'FFB_POPUP_PAGE', action: 'open-library', tab: 'review' }, legacySender, okResp)).toBe(true);
+      await flush();
+      expect(okResp).toHaveBeenCalledWith({ ok: true });
+
+      const otherPage = { id: chrome.runtime.id, url: chrome.runtime.getURL('options.html') };
+      expect(listener({ type: 'FFB_POPUP_PAGE', action: 'open-library', tab: 'review' }, otherPage, jest.fn())).toBe(false);
+
+      const badOrigin = { id: chrome.runtime.id, origin: 'https://evil.example' };
+      expect(listener({ type: 'FFB_POPUP_PAGE', action: 'open-library', tab: 'review' }, badOrigin, jest.fn())).toBe(false);
+
+      const foreignExt = { id: 'other-extension-id' };
+      expect(listener({ type: 'FFB_POPUP_PAGE', action: 'open-library', tab: 'review' }, foreignExt, jest.fn())).toBe(false);
     });
   });
 });

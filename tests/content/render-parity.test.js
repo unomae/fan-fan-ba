@@ -67,7 +67,7 @@ const FLEX_OR_BLOCK_CONTAINERS = [
   '.g-floating-history-item',     // grid
   '.g-vocab-stats',               // grid（三格數字）
   '.g-vocab-stat',                // flex（.g-vocab-tab.g-vocab-stat：數字＋標籤兩個行內子元素）
-  '.g-vocab-ratio',               // flex（比例條兩段 span）
+  '.g-vocab-ratio',               // flex（比例條三段 span）
   '.g-vocab-panel-toolbar',       // flex（全部／今日新增／兩顆展開鈕）
   '.g-vocab-menu',                // flex（更多篩選、匯出展開列；[hidden] 時 none）
   '.g-vocab-menu-toggle',         // inline-flex（標籤＋▾ 兩個 span）

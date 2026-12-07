@@ -114,10 +114,14 @@ describe('總覽與詳細頁切換', () => {
     expect(currentItems()).toEqual([tile('cloud')]);
     expect(tile('language').classList.contains('is-active')).toBe(false);
 
+    // 桌機直接點側欄「總覽」時焦點留在「總覽」鈕，不被拉回原分類
+    tile('cloud').getClientRects = () => [{ width: 180, height: 36 }];
+    $('btnSettingsHome').focus();
     $('btnSettingsHome').click();
     expect(overviewShown()).toBe(true);
     expect(location.hash).toBe('');
     expect(currentItems()).toEqual([$('btnSettingsHome')]);
+    expect(document.activeElement).toBe($('btnSettingsHome'));
   });
 
   it('總覽狀態列按下去會跳到該分類', async () => {

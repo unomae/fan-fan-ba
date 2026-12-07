@@ -172,9 +172,13 @@ describe('vocabulary review card', () => {
     // 還不熟：lighthouse（剛按忘了）＋ later（未到期但還不熟）
     expect(document.querySelector('.g-review-weak').textContent).toBe('再看一次還不熟的 2 個');
 
-    document.querySelector('.g-review-weak').click();
+    const weakBtn = document.querySelector('.g-review-weak');
+    weakBtn.focus();
+    weakBtn.click();
     expect(cardWord()).toBe('lighthouse');
     expect(document.querySelector('.g-review-count').textContent).toBe('1／2');
+    // 重建錯題 session 後焦點留在新複習卡上，不掉回 document.body
+    expect(document.activeElement).toBe(document.querySelector('.g-review-card'));
 
     document.querySelector('.g-review > .g-review-show-all').click();
     await settle();

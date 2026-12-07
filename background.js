@@ -456,7 +456,9 @@ function recordDiagnosticError() {
 }
 
 // OPEN_OPTIONS 可以指定的設定頁分類（對應 options.html 的 data-panel-content）；白名單外的值當成沒帶
-const OPTIONS_PAGE_SECTIONS = new Set(['actions']);
+const OPTIONS_PAGE_SECTIONS = new Set([
+  'model', 'language', 'actions', 'glossary', 'compare', 'obsidian', 'backup', 'cloud', 'privacy'
+]);
 
 // 開設定頁並直接切到某個分類：options/navigation.js 會依網址 hash 切分類（含 hashchange）。
 // openOptionsPage() 不能帶 hash，所以設定頁已開著就把那個分頁換成帶 hash 的網址並切過去，沒開才另開分頁。

@@ -377,7 +377,6 @@ async function showFloatingLibraryPanel(requestedTab) {
   ]);
   library.panel = library.root.querySelector('.g-floating-tabpanel');
   ffbClear(body).appendChild(library.root);
-  markResultCardAsLibrary(card);
   bindFloatingLibraryTabs(library);
   selectFloatingLibraryTab(library, library.tab);
   card.classList.add('g-show');
@@ -551,10 +550,11 @@ function renderFloatingVocabularyPanel(body, initialItems, options = {}) {
         ffbEl('strong', { class: 'g-vocab-stat-num' }, '0'),
         ffbEl('span', { class: 'g-vocab-stat-label' }, label)
       ]))),
-    // 裝飾用比例條：資訊已由三格數字的文字提供
-    ffbEl('div', { class: 'g-vocab-ratio', 'aria-hidden': 'true' }, [
-      ffbEl('span', { class: 'g-vocab-ratio-learning' }),
-      ffbEl('span', { class: 'g-vocab-ratio-known' })
+    // 三段比例條：對應「今日待複習／還不熟／已記得」，每段附螢幕閱讀器文字替代，不只靠顏色傳意
+    ffbEl('div', { class: 'g-vocab-ratio', role: 'group', 'aria-label': '單字熟練度分布' }, [
+      ffbEl('span', { class: 'g-vocab-ratio-due' }, ffbEl('span', { class: 'g-sr-only' }, '今日待複習 0 個')),
+      ffbEl('span', { class: 'g-vocab-ratio-learning' }, ffbEl('span', { class: 'g-sr-only' }, '還不熟 0 個')),
+      ffbEl('span', { class: 'g-vocab-ratio-known' }, ffbEl('span', { class: 'g-sr-only' }, '已記得 0 個'))
     ]),
     ffbEl('input', { class: 'g-vocab-search', type: 'search', placeholder: '搜尋單字', 'aria-label': '搜尋單字' }),
     ffbEl('div', { class: 'g-vocab-panel-toolbar' }, [
@@ -584,11 +584,22 @@ function renderFloatingVocabularyPanel(body, initialItems, options = {}) {
       const num = panelEl.querySelector(`.g-vocab-stat[data-filter="${value}"] .g-vocab-stat-num`);
       if (num) num.textContent = String(summary?.[key] || 0);
     });
+    const due = summary?.due || 0;
     const learning = summary?.learning || 0;
     const known = summary?.known || 0;
-    panelEl.querySelector('.g-vocab-ratio')?.classList.toggle('g-empty', learning + known === 0);
-    panelEl.querySelector('.g-vocab-ratio-learning')?.style.setProperty('flex-grow', String(learning), 'important');
-    panelEl.querySelector('.g-vocab-ratio-known')?.style.setProperty('flex-grow', String(known), 'important');
+    const ratio = panelEl.querySelector('.g-vocab-ratio');
+    ratio?.classList.toggle('g-empty', due + learning + known === 0);
+    ratio?.setAttribute('aria-label', `單字熟練度分布：今日待複習 ${due} 個、還不熟 ${learning} 個、已記得 ${known} 個`);
+    const updateSegment = (selector, count, label) => {
+      const seg = panelEl.querySelector(selector);
+      if (!seg) return;
+      seg.style.setProperty('flex-grow', String(count), 'important');
+      const sr = seg.querySelector('.g-sr-only');
+      if (sr) sr.textContent = `${label} ${count} 個`;
+    };
+    updateSegment('.g-vocab-ratio-due', due, '今日待複習');
+    updateSegment('.g-vocab-ratio-learning', learning, '還不熟');
+    updateSegment('.g-vocab-ratio-known', known, '已記得');
   };
 
   const syncFilterButtons = () => {
@@ -744,7 +755,8 @@ function updateVocabularyPanelItems(items, updatedItem) {
 function filterVocabularyPanelItems(items, filter, query) {
   let source = items;
   if (filter === 'review') {
-    source = (buildVocabularyReviewQueue?.(items, { limit: 50 }) || [])
+    // 不設 50 筆上限，與上方「今日待複習」統計數字及複習分頁一致
+    source = (buildVocabularyReviewQueue?.(items, { limit: Math.max(items.length, 1) }) || [])
       .filter(item => item.due)
       .map(item => ({ ...item, reviewMode: true }));
   } else if (filter === 'weak') {
@@ -836,12 +848,12 @@ function buildVocabularyPanelItem(item) {
       ffbEl('button', { class: 'g-vocab-copy', type: 'button', dataset: { vocabCopy: item.id }, title: '複製 Markdown' }, '複製'),
       ffbEl('button', { class: 'g-vocab-delete', type: 'button', dataset: { vocabDelete: item.id }, title: '刪除' }, '刪除')
     ]),
-    item.reviewMode && ffbEl('div', { class: 'g-vocab-review-grades' }, [
-      gradeButton('again', '忘了'),
-      gradeButton('hard', '吃力'),
-      gradeButton('good', '記得'),
-      gradeButton('easy', '很熟')
-    ])
+    item.reviewMode && ffbEl('div', { class: 'g-vocab-review-grades' },
+      (typeof VOCABULARY_REVIEW_GRADES !== 'undefined'
+        ? VOCABULARY_REVIEW_GRADES
+        : [['again', '忘了'], ['hard', '吃力'], ['good', '記得'], ['easy', '很熟']]
+      ).map(([grade, label]) => gradeButton(grade, label))
+    )
   ]);
 }
 
@@ -939,20 +951,6 @@ function applyFloatingLibraryFit() {
   }
   const top = Number.parseFloat(resultCard.style.top) || 0;
   resultCard.style.top = `${Math.max(8, Math.min(top, window.innerHeight - (cardH || 180) - 8))}px`;
-}
-
-// 收藏面板借用結果卡時在卡上掛 g-rc-library（只給 CSS 做「不超出視窗」的保險）。
-// 卡片之後被拿去顯示一般結果時，body 內容一定整批換掉：只監看 body 的直接子節點（不看子樹，
-// 清單重繪不會觸發），面板不在了就把 class 拿掉，不殘留到一般結果卡。
-function markResultCardAsLibrary(card) {
-  card.classList.add('g-rc-library');
-  if (card._ffbLibraryObserver || typeof MutationObserver !== 'function') return;
-  const body = card.querySelector('.g-rc-body');
-  if (!body) return;
-  card._ffbLibraryObserver = new MutationObserver(() => {
-    if (!body.querySelector(':scope > .g-floating-library')) card.classList.remove('g-rc-library');
-  });
-  card._ffbLibraryObserver.observe(body, { childList: true });
 }
 
 // 子 frame 與敏感網域不生成常駐浮球（避免每個 iframe 都長一顆球、登入頁不擾民）

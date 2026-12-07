@@ -1,7 +1,7 @@
 # 測試指南
 
 這個專案使用 **Jest 30** + **jsdom** 作為測試框架（早期曾用 Vitest，已全面遷移到 Jest）。
-本檔說明的是**自動化單元測試**；真實 Chrome 載入擴充的常駐回歸（`npm run e2e`，目前 49 案）見 [`e2e/README.md`](e2e/README.md)；需要在真實瀏覽器執行的**手動驗收**請見 [`MANUAL-QA.md`](MANUAL-QA.md)。
+本檔說明的是**自動化單元測試**；真實 Chrome 載入擴充的常駐回歸（`npm run e2e`，目前 53 案）見 [`e2e/README.md`](e2e/README.md)；需要在真實瀏覽器執行的**手動驗收**請見 [`MANUAL-QA.md`](MANUAL-QA.md)。
 
 最後更新：2026-11-11 · 全綠（0 failed、0 skipped）。suites／tests 數以 `npm test` 的輸出為準，文件不再記數字。
 

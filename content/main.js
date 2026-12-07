@@ -39,11 +39,22 @@ if (fanFanBaShouldActivate()) {
 // 站點停用時一律不作用；沒有選取文字就什麼都不做（不跳錯誤、不彈 UI）。
 function onExtensionTrigger(message, sender, sendResponse) {
   if (message?.type === 'FFB_POPUP_PAGE') {
-    if (sender?.id !== chrome.runtime.id || sender?.url !== chrome.runtime.getURL('popup.html')
-      || !fanFanBaIsTopFrame()) return false;
+    const popupUrl = chrome.runtime.getURL('popup.html');
+    const extensionOrigin = chrome.runtime.getURL('').replace(/\/$/, '');
+    // Chrome 136 以下的 tabs.sendMessage 不帶 sender.url（只帶 sender.id／origin）；
+    // 有帶 url 時仍嚴格限定 popup.html，同時驗證 id 與 origin 屬於自家擴充功能
+    const isPopupSender = sender?.id === chrome.runtime.id
+      && (!sender?.url || sender.url === popupUrl)
+      && (!sender?.origin || sender.origin === extensionOrigin);
+    if (!isPopupSender || !fanFanBaIsTopFrame()) return false;
     contentSitePolicyReady.then(ready => {
       if (message.action === 'open-library') {
-        sendResponse(ready ? openLibraryFromPopupMessage(message.tab) : null);
+        if (!ready) { sendResponse(null); return; }
+        Promise.resolve(openLibraryFromPopupMessage(message.tab))
+          .then(sendResponse, error => {
+            console.warn('[翻翻吧] 開啟單字本面板失敗', error);
+            sendResponse({ ok: false, error: '無法開啟單字本面板' });
+          });
         return;
       }
       sendResponse(ready && typeof handlePageTranslationPopupAction === 'function'
@@ -64,13 +75,19 @@ function onExtensionTrigger(message, sender, sendResponse) {
 }
 
 // popup「複習／單字本」鈕：在這個分頁打開單字本面板。只接受 review／vocabulary 兩個分頁，
-// 其他值一律當 vocabulary；網站已停用時不開面板（同全文翻譯對 paused 的回應方式）
-function openLibraryFromPopupMessage(requestedTab) {
+// 其他值一律當 vocabulary；網站已停用時不開面板（同全文翻譯對 paused 的回應方式）。
+// 等待面板開啟完成才回傳結果，避免未預期例外被吞掉而誤關 popup。
+async function openLibraryFromPopupMessage(requestedTab) {
   if (fanFanBaPaused) return { ok: false, paused: true };
   if (typeof showFloatingLibraryPanel !== 'function') return { ok: false };
   const tab = requestedTab === 'review' ? 'review' : 'vocabulary';
-  Promise.resolve(showFloatingLibraryPanel(tab)).catch(() => {});
-  return { ok: true };
+  try {
+    await showFloatingLibraryPanel(tab);
+    return { ok: true };
+  } catch (error) {
+    console.warn('[翻翻吧] 開啟單字本面板失敗', error);
+    return { ok: false, error: '無法開啟單字本面板' };
+  }
 }
 
 // 快捷鍵是廣播給每個 frame 的，只讓持有鍵盤焦點的那個處理；
@@ -414,7 +431,8 @@ function triggerAction(action) {
   );
 
   if (!resultCard || !document.body.contains(resultCard)) resultCard = createResultCard();
-  resultCardPanelMode = false; // 寶石鈕的顯示由下方依動作決定
+  if (typeof setResultCardPanelMode === 'function') setResultCardPanelMode(false, resultCard);
+  else resultCardPanelMode = false; // 寶石鈕的顯示由下方依動作決定
   setResultCardQueryMode(true);
 
   // 新請求時收合 Obsidian 面板與存入提示

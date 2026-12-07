@@ -108,7 +108,7 @@
   color: var(--ffb-lime-12) !important;
 }
 
-/* 還不熟／已記得的比例條（裝飾，aria-hidden） */
+/* 今日待複習／還不熟／已記得三段比例條（含螢幕閱讀器文字替代） */
 .g-vocab-ratio {
   display: flex !important;
   gap: 2px !important;
@@ -122,11 +122,16 @@
   display: none !important;
 }
 
+.g-vocab-ratio-due,
 .g-vocab-ratio-learning,
 .g-vocab-ratio-known {
   flex: 0 1 0 !important;
   min-width: 0 !important;
   height: 100% !important;
+}
+
+.g-vocab-ratio-due {
+  background: var(--ffb-lime-9) !important;
 }
 
 .g-vocab-ratio-learning {
@@ -135,6 +140,18 @@
 
 .g-vocab-ratio-known {
   background: var(--ffb-blue-9) !important;
+}
+
+#gemini-result-card .g-sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
 }
 
 .g-vocab-search {
@@ -1806,7 +1823,7 @@ hr.g-deep-divider {
 #gemini-ai-toolbar .g-action-menu .g-am-edit { flex: 1 1 auto !important; width: 100% !important; justify-content: flex-start !important; gap: 8px !important; padding: 0 8px !important; min-width: 0 !important; }
 #gemini-ai-toolbar .g-action-menu .g-am-name { flex: 1 1 auto !important; min-width: 0 !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }
 #gemini-ai-toolbar .g-action-menu .g-am-key {
-  all: unset;
+  all: unset !important;
   box-sizing: border-box !important;
   flex: 0 0 auto !important;
   min-width: 18px !important;

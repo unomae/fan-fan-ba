@@ -4,12 +4,12 @@
 // 由 floating-ball.js 的收藏面板呼叫；畫面一律用 ffbEl／textContent 建節點，不用 innerHTML。
 // 資料只經既有的 reviewVocabularyEntry（VOCABULARY_STORE 訊息）寫回，不另存一份。
 
-const VOCABULARY_REVIEW_GRADES = [
-  ['again', '忘了'],
-  ['hard', '吃力'],
-  ['good', '記得'],
-  ['easy', '很熟']
-];
+// 四級評分標籤共用 content/vocabulary.js 的 VOCABULARY_REVIEW_GRADES
+function getVocabularyReviewGrades() {
+  return typeof VOCABULARY_REVIEW_GRADES !== 'undefined'
+    ? VOCABULARY_REVIEW_GRADES
+    : [['again', '忘了'], ['hard', '吃力'], ['good', '記得'], ['easy', '很熟']];
+}
 
 // 正面例句：examples 第一句原文 → 來源段落 → 都沒有就不顯示
 function getVocabularyReviewExample(item) {
@@ -55,8 +55,8 @@ function mountVocabularyReviewSession(container, queue, options = {}) {
 
   const focusInside = () => root.contains(document.activeElement);
 
-  const render = () => {
-    const keepFocus = focusInside();
+  const render = ({ forceFocus = false } = {}) => {
+    const keepFocus = forceFocus || focusInside();
     if (state.index >= cards.length) {
       renderDone();
     } else {
@@ -80,7 +80,9 @@ function mountVocabularyReviewSession(container, queue, options = {}) {
     );
     root.querySelector('.g-review-weak')?.addEventListener('click', e => {
       e.stopPropagation();
-      mountVocabularyReviewSession(container, options.getWeakQueue?.() || [], options);
+      // 先記住焦點是否在複習區內，再重建 session，避免 ffbClear 清空 DOM 後焦點掉回 document.body
+      const shouldFocus = focusInside();
+      mountVocabularyReviewSession(container, options.getWeakQueue?.() || [], { ...options, autoFocus: shouldFocus });
     });
     bindShowAll();
   };
@@ -128,7 +130,7 @@ function mountVocabularyReviewSession(container, queue, options = {}) {
           ])
           : ffbEl('span', { class: 'g-review-hint' }, '點一下看釋義')
       ]),
-      state.flipped && ffbEl('div', { class: 'g-review-grades' }, VOCABULARY_REVIEW_GRADES.map(([grade, label], i) =>
+      state.flipped && ffbEl('div', { class: 'g-review-grades' }, getVocabularyReviewGrades().map(([grade, label], i) =>
         ffbEl('button', {
           class: 'g-review-grade', type: 'button',
           dataset: { vocabReview: item.id, reviewGrade: grade },
@@ -201,7 +203,7 @@ function mountVocabularyReviewSession(container, queue, options = {}) {
     if (index === -1) return;
     e.stopPropagation();
     e.preventDefault();
-    if (state.flipped) grade(VOCABULARY_REVIEW_GRADES[index][0]);
+    if (state.flipped) grade(getVocabularyReviewGrades()[index][0]);
   });
   // 同一組按鍵放開時也不往網頁傳；按鈕在空白鍵放開時才觸發 click，keydown 已翻面，這裡擋掉避免又翻回去
   root.addEventListener('keyup', e => {
@@ -211,6 +213,6 @@ function mountVocabularyReviewSession(container, queue, options = {}) {
     if ((e.key === ' ' || e.key === 'Spacebar') && e.target?.classList?.contains('g-review-card')) e.preventDefault();
   });
 
-  render();
+  render({ forceFocus: Boolean(options.autoFocus) });
   return root;
 }

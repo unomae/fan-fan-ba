@@ -769,7 +769,12 @@ describe('floating vocabulary panel', () => {
 
     expect([stat('review'), stat('learning'), stat('known')]).toEqual(['1', '2', '1']);
     expect(document.querySelector('.g-vocab-stat[data-filter="review"]').textContent).toContain('今日待複習');
-    expect(document.querySelector('.g-vocab-ratio').getAttribute('aria-hidden')).toBe('true');
+    const ratio = document.querySelector('.g-vocab-ratio');
+    expect(ratio.getAttribute('role')).toBe('group');
+    expect(ratio.getAttribute('aria-label')).toBe('單字熟練度分布：今日待複習 1 個、還不熟 2 個、已記得 1 個');
+    expect([...ratio.querySelectorAll('.g-sr-only')].map(node => node.textContent)).toEqual([
+      '今日待複習 1 個', '還不熟 2 個', '已記得 1 個'
+    ]);
 
     document.querySelector('.g-vocab-stat[data-filter="learning"]').click();
     expect(words()).toEqual(['Beacon', 'Compass']);
@@ -783,6 +788,23 @@ describe('floating vocabulary panel', () => {
 
     document.querySelector('.g-vocab-stat[data-filter="review"]').click();
     expect(words()).toEqual(['Compass']);
+  });
+
+  it('到期單字超過 50 筆時，點「今日待複習」統計格列出全部到期項，與統計數字一致', async () => {
+    const many = {};
+    for (let i = 0; i < 60; i += 1) {
+      const id = `en:due${String(i).padStart(2, '0')}`;
+      many[id] = {
+        id, word: `due${String(i).padStart(2, '0')}`, lang: 'en', sources: [], status: 'learning',
+        createdAt: '2026-05-01T00:00:00.000Z', lastSeenAt: '2026-05-01T00:00:00.000Z',
+        nextReviewAt: '2026-05-02T00:00:00.000Z'
+      };
+    }
+    const { context } = mountVocabularyPanel(many);
+    await context.showFloatingVocabularyPanel();
+    expect(stat('review')).toBe('60');
+    document.querySelector('.g-vocab-stat[data-filter="review"]').click();
+    expect(words()).toHaveLength(60);
   });
 
   it('評分、切熟悉度、刪除後三格數字跟著更新；搜尋不重算摘要', async () => {

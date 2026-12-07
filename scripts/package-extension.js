@@ -21,6 +21,7 @@ const INCLUDE_FILES = [
   'background.js',
   'models.js',
   'storage.js',
+  'shortcuts.js',
   'cloud-sync.js',
   'vocabulary-store.js',
   'vocabulary-backup.js',

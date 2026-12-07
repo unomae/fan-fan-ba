@@ -2,6 +2,7 @@
 'use strict';
 
 const Storage = globalThis.FanFanBaStorage || require('./storage');
+const Shortcuts = globalThis.FanFanBaShortcuts || require('./shortcuts');
 
 // 手動勾選的狀態存這裡。step 1／2 不存——它們每次都從真實狀態重算，
 // 存下來只會多一份會過期的副本。
@@ -18,12 +19,13 @@ const STEP_LABELS = {
 const STEP_TOTAL = Object.keys(STEP_LABELS).length;
 
 // 快捷鍵：顯示瀏覽器實際綁定的鍵（預設鍵可能跟其他擴充衝突而沒綁上，使用者也可能改過）
-const SHORTCUT_COMMANDS = ['translate-selection', 'toggle-page-translation'];
-const SHORTCUTS_PAGE_URL = 'chrome://extensions/shortcuts';
+const { SHORTCUT_COMMANDS, SHORTCUTS_PAGE_URL } = Shortcuts;
 
-// 開設定頁並直接跳到指定分類（設定頁認網址 #分類，例如 #model、#obsidian）
+// 開設定頁並直接跳到指定分類：優先走 background OPEN_OPTIONS 重用已開著的設定分頁，失敗才退回 tabs.create
 function openOptionsAt(section) {
-  chrome.tabs.create({ url: chrome.runtime.getURL(`options.html#${section}`) });
+  Promise.resolve(chrome.runtime.sendMessage({ type: 'OPEN_OPTIONS', section }))
+    .then(res => { if (res?.error) throw new Error(res.error); })
+    .catch(() => chrome.tabs.create({ url: chrome.runtime.getURL(`options.html#${section}`) }));
 }
 
 async function readManualState() {
@@ -118,13 +120,7 @@ async function refreshSteps() {
 // 讀不到（API 不存在或丟例外）回傳 null，讓表格整欄「目前綁定」不顯示；
 // 跟 popup 不同，這裡要分得出「讀不到」與「讀到但沒綁」。
 async function loadShortcuts() {
-  try {
-    if (typeof chrome?.commands?.getAll !== 'function') return null;
-    const commands = await chrome.commands.getAll();
-    return Array.isArray(commands) ? commands : null;
-  } catch {
-    return null;
-  }
+  return Shortcuts.loadShortcuts({ fallback: null });
 }
 
 function renderShortcuts(commands) {
@@ -178,7 +174,7 @@ function wireUp() {
 
   // chrome:// 頁面不能用一般連結開，要走 tabs.create
   document.getElementById('btnShortcuts')?.addEventListener('click', () => {
-    chrome.tabs.create({ url: SHORTCUTS_PAGE_URL });
+    Shortcuts.openShortcutsPage();
   });
 
   // 使用者按「前往設定」去設 key，再切回這個分頁時要看到 step 1 變成已設定——

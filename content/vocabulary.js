@@ -12,6 +12,13 @@ const VOCABULARY_SRS_DEFAULT_EASE = 2.5;
 const VOCABULARY_SRS_MIN_EASE = 1.3;
 const VOCABULARY_SRS_MAX_INTERVAL_DAYS = 365;
 const VOCABULARY_SRS_GRADES = ['again', 'hard', 'good', 'easy'];
+// 四級評分的顯示標籤（複習卡與單字本清單共用同一來源）
+const VOCABULARY_REVIEW_GRADES = [
+  ['again', '忘了'],
+  ['hard', '吃力'],
+  ['good', '記得'],
+  ['easy', '很熟']
+];
 const VOCABULARY_DAY_MS = 24 * 60 * 60 * 1000;
 
 function getVocabularyId(word, lang) {
@@ -449,8 +456,8 @@ function isVocabularyItemFromToday(item) {
 
 // 單字本摘要（面板三格數字、popup 共用）：純函式，不碰 DOM、不讀其他內容腳本狀態。
 // 一次走訪算完全部欄位；due 跟「今日複習」同一判準（buildVocabularyReviewQueueItem），但不受 50 筆上限影響；
-// learning／known 跟清單篩選同一判準（非 known 都算還不熟）；today 跟 isVocabularyItemFromToday 一致
-//（createdAt，沒有就 lastSeenAt）；week 只看 createdAt，沒有 createdAt 的舊資料不計入任何一天。
+// learning／known 跟清單篩選同一判準（非 known 都算還不熟）；today 與 week 皆採用 createdAt || lastSeenAt
+//（同 isVocabularyItemFromToday），確保缺 createdAt 的舊資料不會造成標題「今天收了 N 個」與長條圖「今天 0 個」矛盾。
 // 日期一律以 Asia/Taipei 切日（同 formatVocabularyDate）。
 const VOCABULARY_DATE_KEY_FORMAT = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Asia/Taipei',
@@ -486,13 +493,13 @@ function summarizeVocabulary(items, now = Date.now()) {
     else summary.learning += 1;
     if (buildVocabularyReviewQueueItem(item, nowDate)?.due) summary.due += 1;
 
-    const todayTime = new Date(item.createdAt || item.lastSeenAt || 0);
-    if (!Number.isNaN(todayTime.getTime()) && formatVocabularyDateKey(todayTime) === todayKey) summary.today += 1;
-
-    if (item.createdAt) {
-      const created = new Date(item.createdAt);
-      if (!Number.isNaN(created.getTime())) {
-        const index = weekIndex.get(formatVocabularyDateKey(created));
+    const addedSource = item.createdAt || item.lastSeenAt;
+    if (addedSource) {
+      const addedDate = new Date(addedSource);
+      if (!Number.isNaN(addedDate.getTime())) {
+        const addedKey = formatVocabularyDateKey(addedDate);
+        if (addedKey === todayKey) summary.today += 1;
+        const index = weekIndex.get(addedKey);
         if (index !== undefined) week[index].count += 1;
       }
     }

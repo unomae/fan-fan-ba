@@ -4,6 +4,7 @@
 
 const ModelRegistry = globalThis.FanFanBaModels || require('./models');
 const Storage = globalThis.FanFanBaStorage || require('./storage');
+const Shortcuts = globalThis.FanFanBaShortcuts || require('./shortcuts');
 const CloudSync = globalThis.FanFanBaCloudSync || require('./cloud-sync');
 const VocabBackup = globalThis.FanFanBaVocabularyBackup || require('./vocabulary-backup');
 const CustomActions = globalThis.FanFanBaCustomActions || require('./custom-actions');
@@ -22,6 +23,7 @@ function loadOptionsModule(name, relPath) {
 const ctx = {
   ModelRegistry,
   Storage,
+  Shortcuts,
   CloudSync,
   VocabBackup,
   CustomActions,

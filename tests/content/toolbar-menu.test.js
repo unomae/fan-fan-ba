@@ -220,7 +220,7 @@ describe('「⋯」選單', () => {
     expect(menu()).not.toBeNull();
   });
 
-  it('最下面「編輯動作…」開設定頁的自訂動作分類，並關閉選單', () => {
+  it('最下面「編輯動作…」開設定頁的自訂動作分類，成功後關閉選單', async () => {
     loadToolbar();
     chrome.runtime.sendMessage.mockReturnValue(Promise.resolve({}));
     bar().querySelector('.g-more').click();
@@ -229,14 +229,50 @@ describe('「⋯」選單', () => {
     expect(editButton().textContent).toBe('編輯動作…');
     expect(editButton().querySelector('.g-am-key')).toBeNull();
     editButton().click();
+    await new Promise(resolve => setTimeout(resolve, 0));
     expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: 'OPEN_OPTIONS', section: 'actions' });
     expect(menu()).toBeNull();
   });
 
-  it('工具列上限只讀 custom-actions.js 的 MAX_PINNED_ACTIONS（換成 2 就只放 2 個）', () => {
+  it('「編輯動作…」訊息失敗時不靜默關閉，於按鈕顯示可見錯誤提示', async () => {
+    loadToolbar();
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    chrome.runtime.sendMessage.mockReturnValue(Promise.reject(new Error('Extension context invalidated')));
+    bar().querySelector('.g-more').click();
+    editButton().click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(menu()).not.toBeNull();
+    expect(editButton().textContent).toContain('無法開啟設定頁');
+    warnSpy.mockRestore();
+  });
+
+  it('全部動作皆停用時，開選單會聚焦「編輯動作…」且按 Esc 可關閉', () => {
+    const context = loadToolbar();
+    setList(context, [
+      { id: 'translate', builtin: true, name: '翻譯', enabled: false, pinned: false, order: 0 },
+      { id: 'explain', builtin: true, name: '解釋', enabled: false, pinned: false, order: 1 },
+      { id: 'optimize', builtin: true, name: '優化', enabled: false, pinned: false, order: 2 },
+      { id: 'analyze', builtin: true, name: '長難句分析', enabled: false, pinned: false, order: 3 }
+    ]);
+    bar().querySelector('.g-more').click();
+    expect(document.activeElement).toBe(editButton());
+    key(document.activeElement, 'Escape');
+    expect(menu()).toBeNull();
+  });
+
+  it('工具列上限只讀 custom-actions.js 的 MAX_PINNED_ACTIONS（換成 2 就只放 2 個），缺常數時退回預設 4', () => {
     const context = loadToolbar({ maxPinned: 2 });
     setList(context, [custom('a', { pinned: true })]);
     expect(barLabels()).toEqual(['翻譯', '解釋這個', '更多動作']);
+
+    const fallbackCtx = loadToolbar({ maxPinned: null });
+    setList(fallbackCtx, [
+      custom('a', { pinned: true }),
+      custom('b', { pinned: true }),
+      custom('c', { pinned: true })
+    ]);
+    // 預設上限 4（3 個內建釘選＋1 個自訂釘選）＋「更多動作」＝ 5 顆
+    expect(barLabels()).toHaveLength(5);
   });
 
   it('選單不超出視窗：下方放不下往上開，右邊超出就往左收', () => {

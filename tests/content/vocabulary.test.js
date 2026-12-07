@@ -510,13 +510,13 @@ describe('summarizeVocabulary', () => {
     const items = [
       entry('before', { createdAt: '2026-05-25T15:59:59.000Z' }), // 台北 05-25 23:59:59
       entry('after', { createdAt: '2026-05-25T16:00:00.000Z' }), // 台北 05-26 00:00:00
-      entry('legacy', { lastSeenAt: '2026-05-26T02:00:00.000Z' }) // 沒有 createdAt：today 用 lastSeenAt，week 不計
+      entry('legacy', { lastSeenAt: '2026-05-26T02:00:00.000Z' }) // 沒有 createdAt：today 與 week 統一回退 lastSeenAt，避免標題與長條圖矛盾
     ];
     const summary = summarize(items);
     expect(summary.today).toBe(2);
     expect(summary.week.at(-2)).toEqual({ date: '2026-05-25', count: 1 });
-    expect(summary.week.at(-1)).toEqual({ date: '2026-05-26', count: 1 });
-    expect(summary.week.reduce((sum, day) => sum + day.count, 0)).toBe(2);
+    expect(summary.week.at(-1)).toEqual({ date: '2026-05-26', count: 2 });
+    expect(summary.week.reduce((sum, day) => sum + day.count, 0)).toBe(3);
 
     // 與 isVocabularyItemFromToday 逐筆一致（系統時間固定在 NOW）
     jest.useFakeTimers().setSystemTime(new Date(NOW));

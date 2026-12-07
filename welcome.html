@@ -495,7 +495,7 @@
     .shortcut-table [hidden] { display: none; }
 
     /* 窄螢幕：每一列改成堆疊，功能名稱獨占一行，下面三組「標籤＋鍵」。
-       表頭列用 visually-hidden 收起（保留給讀屏），可見標籤由 td 的 data-label 提供 */
+       表頭列用 visually-hidden 收起（保留給螢幕閱讀器），可見標籤由 td 的 data-label 提供 */
     @media (max-width: 480px) {
       .shortcut-table,
       .shortcut-table tbody,
@@ -715,6 +715,7 @@
   </div>
 
   <script src="storage.js"></script>
+  <script src="shortcuts.js"></script>
   <script src="welcome.js"></script>
 </body>
 </html>

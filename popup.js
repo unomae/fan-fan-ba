@@ -4,6 +4,7 @@
 
 const ModelRegistry = globalThis.FanFanBaModels || require('./models');
 const Storage = globalThis.FanFanBaStorage || require('./storage');
+const Shortcuts = globalThis.FanFanBaShortcuts || require('./shortcuts');
 const MODELS = ModelRegistry.MODELS;
 
 let popupPageTranslation = {};
@@ -269,6 +270,8 @@ function renderSummaryChart(chart, week = []) {
     const label = `星期${getSummaryWeekday(day.date)}，${count} 個`;
     const col = document.createElement('div');
     col.className = 'summary-bar-col';
+    col.setAttribute('role', 'listitem');
+    col.setAttribute('aria-label', label);
     const bar = document.createElement('div');
     bar.className = 'summary-bar' + (count === 0 ? ' is-zero' : '') + (isToday ? ' is-today' : '');
     bar.style.height = `${count === 0 ? SUMMARY_BAR_ZERO_HEIGHT : Math.max(SUMMARY_BAR_ZERO_HEIGHT + 1, Math.round(count / max * SUMMARY_BAR_MAX_HEIGHT))}px`;
@@ -276,6 +279,7 @@ function renderSummaryChart(chart, week = []) {
     bar.setAttribute('aria-label', label);
     const dayLabel = document.createElement('span');
     dayLabel.className = 'summary-day' + (isToday ? ' is-today' : '');
+    dayLabel.setAttribute('aria-hidden', 'true');
     dayLabel.textContent = getSummaryWeekday(day.date);
     col.append(bar, dayLabel);
     chart.appendChild(col);
@@ -285,7 +289,7 @@ function renderSummaryChart(chart, week = []) {
 }
 
 // ── 「複習」鈕：在目前分頁打開單字本 ──────────────────
-// 目前分頁收不到訊息（內部頁、還沒重新整理、網站已停用）就停用，原因看主按鈕下方的狀態文字
+// 目前分頁收不到訊息（內部頁、還沒重新整理、網站已停用）就停用，並在按鈕下方寫明原因
 function renderLibraryButton() {
   const button = document.getElementById('openLibrary');
   if (!button) return;
@@ -293,6 +297,14 @@ function renderLibraryButton() {
   button.textContent = due > 0 ? `複習 ${due}` : '單字本';
   const status = popupPageTranslation.status;
   button.disabled = !status || !!status.paused;
+
+  const reasonEl = document.getElementById('openLibraryStatus');
+  if (!reasonEl) return;
+  let reason = '';
+  if (!status) reason = '目前無法在這個分頁開啟單字本。一般網頁可重新整理後再試。';
+  else if (status.paused) reason = '翻翻吧已在這個網站停用，無法開啟單字本。';
+  reasonEl.textContent = reason;
+  reasonEl.hidden = !reason;
 }
 
 async function openLibraryFromPopup() {
@@ -378,15 +390,10 @@ async function runPopupPageTranslation() {
 
 // ── 快捷鍵 ────────────────────────────────────────────
 // 顯示瀏覽器實際綁定的鍵：預設鍵可能跟其他擴充衝突而沒綁上，使用者也可能自己改過
-const SHORTCUT_COMMANDS = ['translate-selection', 'toggle-page-translation'];
-const SHORTCUTS_PAGE_URL = 'chrome://extensions/shortcuts';
+const { SHORTCUT_COMMANDS, SHORTCUTS_PAGE_URL } = Shortcuts;
 
 async function loadShortcuts() {
-  try {
-    return await chrome.commands.getAll();
-  } catch {
-    return [];
-  }
+  return Shortcuts.loadShortcuts({ fallback: [] });
 }
 
 function renderShortcuts(commands = []) {
@@ -397,13 +404,17 @@ function renderShortcuts(commands = []) {
   SHORTCUT_COMMANDS.forEach(name => {
     const command = byName.get(name);
     if (!command) return;
+    const desc = command.description || name;
+    const keyText = command.shortcut || '未設定';
     const row = document.createElement('div');
     row.className = 'shortcut-row';
+    row.title = `${desc}：${keyText}`;
     const label = document.createElement('span');
-    label.textContent = command.description || name;
+    label.className = 'visually-hidden';
+    label.textContent = desc;
     const key = document.createElement('span');
     key.className = 'shortcut-key' + (command.shortcut ? '' : ' unset');
-    key.textContent = command.shortcut || '未設定';
+    key.textContent = keyText;
     row.append(label, key);
     list.appendChild(row);
   });
@@ -411,7 +422,7 @@ function renderShortcuts(commands = []) {
 
 // chrome:// 頁面不能用一般連結開，要走 tabs.create
 document.getElementById('openShortcuts')?.addEventListener('click', () => {
-  chrome.tabs.create({ url: SHORTCUTS_PAGE_URL });
+  Shortcuts.openShortcutsPage();
 });
 
 // ── 開啟設定頁 ────────────────────────────────────────
@@ -419,9 +430,11 @@ document.getElementById('openOptions').addEventListener('click', () => {
   chrome.runtime.openOptionsPage();
 });
 
-// 直接開到「模型與金鑰」分類（設定頁認網址 #分類）
+// 直接開到「模型與金鑰」分類：優先走 background OPEN_OPTIONS 重用已開著的設定分頁，失敗才退回 tabs.create
 document.getElementById('keyAlertAction')?.addEventListener('click', () => {
-  chrome.tabs.create({ url: chrome.runtime.getURL('options.html#model') });
+  Promise.resolve(chrome.runtime.sendMessage({ type: 'OPEN_OPTIONS', section: 'model' }))
+    .then(res => { if (res?.error) throw new Error(res.error); })
+    .catch(() => chrome.tabs.create({ url: chrome.runtime.getURL('options.html#model') }));
 });
 
 async function openPdfFromPopup(current, button) {

@@ -782,13 +782,17 @@ describe('OPEN_OPTIONS 分類', () => {
     expect(chrome.tabs.update).not.toHaveBeenCalled();
   });
 
-  it('帶 actions、設定頁沒開：開新分頁到 options.html#actions', async () => {
+  it('帶 actions、設定頁沒開：開新分頁到 options.html#actions；model／obsidian 也在白名單內', async () => {
     chrome.runtime.getContexts = jest.fn().mockResolvedValue([
       { tabId: 7, windowId: 1, documentUrl: 'chrome-extension://mock-id/popup.html' }
     ]);
     send({ section: 'actions' });
+    send({ section: 'model' });
+    send({ section: 'obsidian' });
     await flush();
     expect(chrome.tabs.create).toHaveBeenCalledWith({ url: 'chrome-extension://mock-id/options.html#actions' });
+    expect(chrome.tabs.create).toHaveBeenCalledWith({ url: 'chrome-extension://mock-id/options.html#model' });
+    expect(chrome.tabs.create).toHaveBeenCalledWith({ url: 'chrome-extension://mock-id/options.html#obsidian' });
     expect(chrome.tabs.update).not.toHaveBeenCalled();
     expect(chrome.runtime.openOptionsPage).not.toHaveBeenCalled();
   });

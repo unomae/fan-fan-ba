@@ -265,18 +265,27 @@ describe('Welcome module', () => {
   });
 
   // ── 5-1 每步的動作鈕 ──
-  it('「設定金鑰」開到設定頁的模型與金鑰分類', async () => {
+  it('「設定金鑰」優先走 OPEN_OPTIONS 重用設定頁並開到模型與金鑰分類，失敗才退回 tabs.create', async () => {
+    chrome.runtime.sendMessage.mockReset().mockResolvedValueOnce({});
     const welcome = load();
     await welcome.refreshSteps();
 
     const button = document.getElementById('btnStepApikey');
     expect(button.textContent).toBe('設定金鑰');
     button.click();
+    await flush();
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: 'OPEN_OPTIONS', section: 'model' });
+    expect(chrome.tabs.create).not.toHaveBeenCalled();
+
+    chrome.runtime.sendMessage.mockRejectedValueOnce(new Error('sw unavailable'));
+    button.click();
+    await flush();
     expect(chrome.tabs.create).toHaveBeenCalledWith({ url: 'chrome-extension://mock-id/options.html#model' });
   });
 
   it('金鑰設好後按鈕改成「修改金鑰」（不跟狀態標籤的「已設定」重複），仍可點回設定頁', async () => {
     localStore.apiKey = 'AIza-dummy';
+    chrome.runtime.sendMessage.mockReset().mockResolvedValueOnce({});
     const welcome = load();
     await welcome.refreshSteps();
 
@@ -284,15 +293,18 @@ describe('Welcome module', () => {
     expect(button.textContent).toBe('修改金鑰');
     expect(button.disabled).toBe(false);
     button.click();
-    expect(chrome.tabs.create).toHaveBeenCalledWith({ url: 'chrome-extension://mock-id/options.html#model' });
+    await flush();
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: 'OPEN_OPTIONS', section: 'model' });
   });
 
   it('「設定 Obsidian」開到設定頁的 Obsidian 分類，「標記完成」仍在', async () => {
+    chrome.runtime.sendMessage.mockReset().mockResolvedValueOnce({});
     const welcome = load();
     await welcome.refreshSteps();
 
     document.getElementById('btnStepObsidian').click();
-    expect(chrome.tabs.create).toHaveBeenCalledWith({ url: 'chrome-extension://mock-id/options.html#obsidian' });
+    await flush();
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: 'OPEN_OPTIONS', section: 'obsidian' });
     expect(document.querySelector('[data-step="obsidian"] [data-step-toggle]')).not.toBeNull();
   });
 

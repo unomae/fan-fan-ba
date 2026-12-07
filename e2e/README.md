@@ -22,13 +22,13 @@
 4. 記下擴充 ID（預設值 `cegcbfkgfobpoiaobdedldlabbddbghk`；不同就用 `FFB_E2E_EXT_ID` 覆寫）。
 
 > **踩雷記錄（2026-09-09 Win 實測）**
-> - **擴充 ID 由「載入路徑」雜湊產生，換 checkout 就換 ID。** 從正本 `C:\dev\0xKAKA-dev\fan-fan-ba` 跑，ID 就是上面那個預設值——**此時不要覆寫 `FFB_E2E_EXT_ID`**。舊筆記裡的 `aniccnioenbpamjknkmeafcgdodpedma` 是已收掉的 ox-sandbox 路徑算出來的，照設會直接啟動失敗（`profile 裡讀不到擴充`）。
+> - **擴充 ID 由「載入路徑」雜湊產生，換 checkout 就換 ID。** 從預設開發路徑跑，ID 就是上面那個預設值——**此時不要覆寫 `FFB_E2E_EXT_ID`**。舊筆記裡的 `aniccnioenbpamjknkmeafcgdodpedma` 是已收掉的測試路徑算出來的，照設會直接啟動失敗（`profile 裡讀不到擴充`）。
 > - **ID 查法**：先讓 harness 啟動一次（失敗也沒關係，profile 會建好），再讀 `<profile>/Default/Preferences` 的 `extensions.settings`，找 `path` 指向你的 `dist/pkg` 那筆，它的 key 就是 ID。
 > - **ID 也可以直接算**：對 `dist/pkg` 的絕對路徑取 SHA-256，前 32 個十六進位字元把 0–f 換成 a–p。路徑的編碼 **Windows 用 UTF-16LE、macOS 用 UTF-8**，所以同一個 repo 換 checkout 位置或換平台，ID 都會不同，要重算再設 `FFB_E2E_EXT_ID`。在 repo 根目錄跑：
 >   ```bash
 >   node -e "const p=require('path').resolve('dist/pkg');const b=Buffer.from(p,process.platform==='win32'?'utf16le':'utf8');console.log(require('crypto').createHash('sha256').update(b).digest('hex').slice(0,32).replace(/./g,c=>'abcdefghijklmnop'[parseInt(c,16)]))"
 >   ```
->   （用正本路徑 `C:\dev\0xKAKA-dev\fan-fan-ba\dist\pkg` 算出來就是上面的預設值。）
+>   （用預設開發路徑的 `dist/pkg` 算出來就是上面的預設值。）
 > - **`FFB_E2E_EXECUTABLE` 挑哪顆**：本機實測 `ms-playwright/chromium-1161/chrome-win/chrome.exe` 可跑；`chromium-1228/chrome-win64/chrome.exe` 直接回 **Permission denied**（疑似防毒攔截，非版本問題——`playwright-core` 期望的 revision 其實是 1234，1161 照樣跑得起來）。
 
 > **CI 上不需要做這段前置**：`.github/workflows/ci.yml` 的 `e2e-extension` job

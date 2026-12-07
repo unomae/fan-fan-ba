@@ -4,6 +4,7 @@
 
   function createOptionsNavigation(ctx) {
     const { ModelRegistry, Storage, CloudSync, CustomActions, Dom } = ctx;
+    const Shortcuts = ctx.Shortcuts || global.FanFanBaShortcuts || (typeof require === 'function' ? require('../shortcuts') : null);
     const {
       $,
       SYNC_SETTING_KEYS,
@@ -46,7 +47,7 @@
     }
 
     // 側欄「總覽」與各分類按鈕：aria-current 一次只在一顆上；
-    // .settings-shell 的 is-detail 讓窄螢幕收起側欄、顯示「← 返回總覽」
+    // .settings-shell 的 is-detail 讓窄螢幕進入詳細頁時顯示「← 返回總覽」
     function setSidebarCurrent(panelName) {
       document.querySelectorAll('.settings-tab[data-panel]').forEach(tab => {
         const isActive = tab.dataset.panel === panelName;
@@ -78,15 +79,15 @@
       if (updateHistory) setSettingsHash(panelName);
     }
 
-    function showSettingsOverview({ updateHistory = true } = {}) {
+    function showSettingsOverview({ updateHistory = true, restoreFocus = true } = {}) {
       const from = document.querySelector('.settings-tab.is-active[data-panel]');
       setSidebarCurrent('');
       if ($('settingsOverview')) $('settingsOverview').hidden = false;
       if ($('settingsDetail')) $('settingsDetail').hidden = true;
       if (updateHistory) setSettingsHash('');
-      // 鍵盤使用者回到剛才那個分類：側欄看得到就回側欄那顆；
-      // 窄螢幕側欄不顯示（沒有版面框），改回總覽上同一分類的狀態列
-      if (!from) return;
+      // 從「← 返回總覽」或網址導回時把焦點送回剛才那個分類；
+      // 桌機直接點側欄「總覽」時焦點已在「總覽」鈕上，不拉回原分類
+      if (!restoreFocus || !from) return;
       const target = from.getClientRects().length
         ? from
         : document.querySelector(`.overview-row[data-go-panel="${from.dataset.panel}"]`) || from;
@@ -109,7 +110,7 @@
         tab.addEventListener('click', () => activateSettingsPanel(tab.dataset.panel));
       });
       $('btnBackToOverview')?.addEventListener('click', () => showSettingsOverview());
-      $('btnSettingsHome')?.addEventListener('click', () => showSettingsOverview());
+      $('btnSettingsHome')?.addEventListener('click', () => showSettingsOverview({ restoreFocus: false }));
       // 總覽上的狀態列，以及「需要注意」與「未儲存」提示裡的按鈕
       $('settingsOverview')?.addEventListener('click', event => {
         const go = event.target.closest?.('[data-go-panel]');
@@ -305,13 +306,8 @@
 
     async function initOverviewShortcuts() {
       // chrome:// 頁面不能用一般連結開，要走 tabs.create
-      $('btnOpenShortcuts')?.addEventListener('click', () => chrome.tabs?.create({ url: 'chrome://extensions/shortcuts' }));
-      let commands = [];
-      try {
-        commands = (await chrome.commands?.getAll?.()) || [];
-      } catch {
-        commands = [];
-      }
+      $('btnOpenShortcuts')?.addEventListener('click', () => Shortcuts?.openShortcutsPage?.());
+      const commands = Shortcuts ? await Shortcuts.loadShortcuts({ fallback: [] }) : [];
       renderOverviewShortcuts(commands);
     }
 

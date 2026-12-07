@@ -36,11 +36,12 @@
   // 這幾個分類的欄位由「儲存設定」一起寫入；其他分類各有自己的按鈕，詳細頁只留狀態列
   const SAVE_BUTTON_PANELS = new Set(['model', 'language', 'glossary', 'obsidian']);
   const OVERVIEW_RENDER_DELAY_MS = 80;
-  const OVERVIEW_SHORTCUT_COMMANDS = ['translate-selection', 'toggle-page-translation'];
   const TEST_CONNECTION_TIMEOUT_MS = 20000;
 
   function createOptionsShared(ctx) {
     const { ModelRegistry } = ctx;
+    const Shortcuts = ctx.Shortcuts || global.FanFanBaShortcuts || (typeof require === 'function' ? require('../shortcuts') : null);
+    const OVERVIEW_SHORTCUT_COMMANDS = Shortcuts?.SHORTCUT_COMMANDS || ['translate-selection', 'toggle-page-translation'];
     const $ = id => document.getElementById(id);
     let statusClearTimer = null;
 

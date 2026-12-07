@@ -22,8 +22,8 @@ const TOOLBAR_BUILTIN_BUTTONS = {
   }
 };
 // 工具列上限只認 custom-actions.js 的 MAX_PINNED_ACTIONS（manifest 裡 custom-actions.js 先於本檔載入），
-// 設定頁的「工具列 N／4」與擋第 5 個也讀同一個常數
-const TOOLBAR_MAX_PINNED = globalThis.FanFanBaCustomActions?.MAX_PINNED_ACTIONS;
+// 設定頁的「工具列 N／4」與擋第 5 個也讀同一個常數；補 ?? 4 防載入順序異常時失去上限保護
+const TOOLBAR_MAX_PINNED = globalThis.FanFanBaCustomActions?.MAX_PINNED_ACTIONS ?? 4;
 // 選單裡前 9 個動作有數字鍵帽，選單開著時按 1–9 直接執行
 const ACTION_MENU_KEY_COUNT = 9;
 const ACTION_MENU_EDIT_SHAPES = [
@@ -148,7 +148,7 @@ function openActionMenu() {
   toolbar.querySelector('.g-more')?.setAttribute('aria-expanded', 'true');
   renderActionMenu();
   positionActionMenu(menu);
-  menu.querySelector('.g-am-run')?.focus();
+  (menu.querySelector('.g-am-run') || menu.querySelector('.g-am-edit'))?.focus();
 }
 
 function closeActionMenu({ restoreFocus = false } = {}) {
@@ -160,11 +160,17 @@ function closeActionMenu({ restoreFocus = false } = {}) {
 }
 
 // 「編輯動作…」：開設定頁的「自訂動作」分類（background 只接受白名單內的分類）
-function openActionEditor() {
-  closeActionMenu();
+async function openActionEditor() {
+  const editName = toolbar?.querySelector('.g-action-menu .g-am-edit .g-am-name');
   try {
-    Promise.resolve(chrome.runtime.sendMessage({ type: 'OPEN_OPTIONS', section: 'actions' })).catch(() => {});
-  } catch { /* 擴充功能重新載入後舊頁面的 runtime 已失效，靜默忽略 */ }
+    const response = await chrome.runtime.sendMessage({ type: 'OPEN_OPTIONS', section: 'actions' });
+    if (response?.error) throw new Error(response.error);
+    closeActionMenu();
+  } catch (error) {
+    // 擴充功能重新載入或背景異常時提供可見回饋，不靜默關閉
+    console.warn('[翻翻吧] 無法開啟自訂動作設定頁', error);
+    if (editName) editName.textContent = '無法開啟設定頁，請重新整理頁面';
+  }
 }
 
 // 預設在工具列下方靠右；下方放不下改往上，左右超出就貼齊視窗邊

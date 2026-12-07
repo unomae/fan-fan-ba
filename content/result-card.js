@@ -337,6 +337,8 @@ function applyHistoryState(text, action) {
 function setResultCardPanelMode(on, el = resultCard) {
   resultCardPanelMode = on;
   if (!el) return;
+  // g-rc-library 由結果卡面板模式集中管理，離開面板模式即一併清除，避免外層另外掛 observer
+  el.classList.toggle('g-rc-library', Boolean(on));
   el.querySelector('.g-save-obs')?.toggleAttribute('hidden', on);
   if (on) {
     el.querySelector('.g-obs-panel')?.classList.remove('g-obs-open');
