@@ -122,6 +122,44 @@ function zipStage(version) {
   return zipPath;
 }
 
+function walkRelativeFiles(rootDir, prefix = '') {
+  const results = [];
+  for (const entry of fs.readdirSync(rootDir, { withFileTypes: true })) {
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    const full = path.join(rootDir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...walkRelativeFiles(full, rel));
+    } else if (entry.isFile()) {
+      results.push(rel);
+    }
+  }
+  return results;
+}
+
+// 計算 copyAllowlisted() + PRUNE 後會進入 dist/pkg 的所有相對路徑（POSIX 斜線）
+function resolvePackagedFiles() {
+  const pruned = new Set(PRUNE);
+  const files = new Set();
+  for (const file of INCLUDE_FILES) {
+    if (!pruned.has(file)) files.add(file);
+  }
+  for (const dir of INCLUDE_DIRS) {
+    for (const rel of walkRelativeFiles(path.join(ROOT, dir), dir)) {
+      if (!pruned.has(rel)) files.add(rel);
+    }
+  }
+  for (const rel of PDFJS_FILES) {
+    const dest = `vendor/pdfjs/${path.basename(rel)}`;
+    if (!pruned.has(dest)) files.add(dest);
+  }
+  for (const dir of PDFJS_DIRS) {
+    for (const rel of walkRelativeFiles(path.join(PDFJS_DIST, dir), `vendor/pdfjs/${dir}`)) {
+      if (!pruned.has(rel)) files.add(rel);
+    }
+  }
+  return files;
+}
+
 function main() {
   const version = readVersion();
   assertVersionConsistency(version);
@@ -139,4 +177,15 @@ function main() {
   console.log('   下一步：到 chrome://extensions「載入未封裝」用 dist/pkg/ 先本機驗一次，再上傳該 zip。');
 }
 
-main();
+if (require.main === module) {
+  main();
+}
+
+module.exports = {
+  INCLUDE_FILES,
+  INCLUDE_DIRS,
+  PDFJS_FILES,
+  PDFJS_DIRS,
+  PRUNE,
+  resolvePackagedFiles
+};
