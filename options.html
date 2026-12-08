@@ -1056,8 +1056,7 @@
     .action-preview-widths { display: flex; gap: 4px; }
     .action-preview-widths .btn-test { min-height: 28px; padding: 0 10px; font-size: var(--fs-meta); }
     .action-preview-widths .btn-test[aria-pressed="true"] { color: var(--accent-text); background: var(--accent-soft); border-color: var(--accent-line); }
-    /* 預覽模擬網頁上的結果卡，保留浮層的白底與陰影 */
-    .action-preview { max-width: 100%; padding: 12px 14px; background: #fff; border-radius: 12px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1); }
+    .action-preview { max-width: 100%; padding: 12px 14px; background: var(--surface); border: var(--hairline) solid var(--line); border-radius: 12px; box-shadow: var(--shadow-popover); }
     /* .field 是 grid，同列欄位高度不同時會把下拉選單撐高 */
     .action-editor .field { align-content: start; }
     @media (max-width: 640px) {
