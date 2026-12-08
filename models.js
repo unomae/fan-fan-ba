@@ -120,10 +120,16 @@
     badgeClass: 'badge-or'
   });
 
+  function own(table, key) {
+    return typeof key === 'string' && Object.prototype.hasOwnProperty.call(table, key)
+      ? table[key]
+      : undefined;
+  }
+
   // 這個模型現在能不能用：免金鑰的直接可用；自訂端點還要填好網址與模型名稱；其餘看對應金鑰有沒有填。
   // background（結果卡「僅本次」選單）與設定頁（模型比較）共用。
   function isModelConfigured(model, secrets = {}, settings = {}) {
-    const provider = PROVIDERS[model?.provider];
+    const provider = own(PROVIDERS, model?.provider);
     if (!provider) return false;
     if (provider.userConfigured && !(settings.customApiBase && settings.customModelName)) return false;
     return !!provider.keyless || !!secrets[provider.apiKeyName];
@@ -237,7 +243,8 @@
   function toBuiltinLanguageCode(language, browserLanguage = '') {
     let value = language || 'zh-TW';
     if (value === 'browser') value = browserLanguage || 'zh-TW';
-    if (BUILTIN_LANGUAGE_CODES[value]) return BUILTIN_LANGUAGE_CODES[value];
+    const mapped = own(BUILTIN_LANGUAGE_CODES, value);
+    if (mapped) return mapped;
     // 'zh-Hant-TW' 這類帶地區的值取前兩段，其餘取主語言碼
     const parts = String(value).split('-');
     if (parts[1] && /^Han[st]$/.test(parts[1])) return `${parts[0]}-${parts[1]}`;
@@ -245,7 +252,8 @@
   }
 
   function normalizeModel(model) {
-    return MODEL_MIGRATIONS[model] || model || DEFAULT_MODEL;
+    if (typeof model !== 'string' || !model) return DEFAULT_MODEL;
+    return own(MODEL_MIGRATIONS, model) || model;
   }
 
   function getModel(model) {
@@ -268,7 +276,8 @@
   }
 
   function getModelDisplayName(model) {
-    return MODEL_NAME_MAP[normalizeModel(model)] || model || MODEL_NAME_MAP[DEFAULT_MODEL];
+    const normalized = normalizeModel(model);
+    return own(MODEL_NAME_MAP, normalized) || (typeof model === 'string' && model) || MODEL_NAME_MAP[DEFAULT_MODEL];
   }
 
   function toApiModelId(model) {

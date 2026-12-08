@@ -47,6 +47,21 @@ describe('model registry 閉合性', () => {
     expect(M.getModel('openrouter:some-future-model').provider).toBe('openrouter');
     expect(M.getModel('some-unknown-gemini-id').provider).toBe('gemini');
   });
+
+  test.each(['constructor', 'toString', 'valueOf', '__proto__', 'hasOwnProperty'])(
+    '查表忽略 Object.prototype 繼承鍵（%s）：不回傳函式也不拋例外',
+    key => {
+      expect(typeof M.normalizeModel(key)).toBe('string');
+      expect(M.normalizeModel(key)).toBe(key);
+      expect(M.getProvider(key)).toBe('gemini');
+      expect(M.getModel(key).provider).toBe('gemini');
+      expect(M.toApiModelId(key)).toBe(key);
+      expect(M.getModelDisplayName(key)).toBe(key);
+      expect(typeof M.toBuiltinLanguageCode(key)).toBe('string');
+      expect(M.toBuiltinLanguageCode(key)).toBe(key);
+      expect(M.isModelConfigured({ provider: key }, { [key]: 'secret' })).toBe(false);
+    }
+  );
 });
 
 describe('模型備援觸發條件（Groq／OpenRouter 共用）', () => {
