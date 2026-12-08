@@ -529,6 +529,9 @@ async function renderFloatingHistoryTab(library) {
 // 三格數字：同時也是篩選鈕（沿用 .g-vocab-tab[data-filter]）；key 對應 summarizeVocabulary 的欄位
 const VOCAB_PANEL_STATS = [['review', '今日待複習', 'due'], ['learning', '還不熟', 'learning'], ['known', '已記得', 'known']];
 const VOCAB_PANEL_MORE_FILTERS = [['weak', '錯題回看'], ['recent', '最近遇到'], ['frequent', '最常遇到']];
+// 單字本清單一批畫幾列、離底部多近就預先補下一批（清單高 140–360px，一列約 80–130px）
+const VOCAB_PANEL_BATCH = 200;
+const VOCAB_PANEL_PREFETCH_PX = 600;
 
 // 單字本清單。options.filter：初始篩選（預設 all）；options.onItemsChange(items)：刪除／評分／切熟悉度後通知面板
 function renderFloatingVocabularyPanel(body, initialItems, options = {}) {
@@ -617,23 +620,45 @@ function renderFloatingVocabularyPanel(body, initialItems, options = {}) {
   // 清單高度上限 360px，約 4 筆就頂到；筆數在 8 筆以上變來變去時外框高度不會變，不必重新量版面
   const LAYOUT_ROWS = 8;
   let lastLayoutRows = -1;
-  const renderList = () => {
-    const visible = filterVocabularyPanelItems(items, filter, query);
-    ffbClear(listEl).append(...(visible.length
-      ? visible.map(item => buildVocabularyPanelItem(item))
-      : [ffbEl('div', { class: 'g-hist-empty' }, getVocabularyPanelEmptyText(items, filter, query))]));
-    const rows = Math.min(visible.length, LAYOUT_ROWS);
+  // 分批顯示：一次畫 5,000 列約 9.5 萬個節點，Windows 實測開面板 14–18 秒（2026-12-08）。
+  // 先畫一批，捲到接近底部再補下一批；清單尾端的「再顯示」按鈕給鍵盤與報讀器使用者。
+  // 篩選與搜尋仍針對全部資料，只是畫面上的列分批出現。
+  let visibleItems = [];
+  let renderedCount = 0;
+  const appendRows = count => {
+    listEl.querySelector('.g-vocab-more')?.remove();
+    const next = visibleItems.slice(renderedCount, renderedCount + count);
+    renderedCount += next.length;
+    const rest = visibleItems.length - renderedCount;
+    listEl.append(...next.map(item => buildVocabularyPanelItem(item)),
+      ...(rest > 0 ? [ffbEl('button', { type: 'button', class: 'g-vocab-more', dataset: { vocabMore: '1' } },
+        `再顯示 ${Math.min(rest, VOCAB_PANEL_BATCH)} 筆（還有 ${rest} 筆）`)] : []));
+  };
+  // keepCount：資料更新（刪除、切熟悉度）時保留已展開的列數，捲動位置才不會被拉回頂端
+  const renderList = ({ keepCount = false } = {}) => {
+    const keep = keepCount ? renderedCount : 0;
+    visibleItems = filterVocabularyPanelItems(items, filter, query);
+    renderedCount = 0;
+    ffbClear(listEl);
+    if (visibleItems.length) appendRows(Math.max(keep, VOCAB_PANEL_BATCH));
+    else listEl.append(ffbEl('div', { class: 'g-hist-empty' }, getVocabularyPanelEmptyText(items, filter, query)));
+    const rows = Math.min(visibleItems.length, LAYOUT_ROWS);
     if (rows !== lastLayoutRows) {
       lastLayoutRows = rows;
       options.onLayoutChange?.();
     }
   };
 
+  listEl.addEventListener('scroll', () => {
+    if (renderedCount >= visibleItems.length) return;
+    if (listEl.scrollTop + listEl.clientHeight >= listEl.scrollHeight - VOCAB_PANEL_PREFETCH_PX) appendRows(VOCAB_PANEL_BATCH);
+  }, { passive: true });
+
   const commitItems = nextItems => {
     items = nextItems;
     options.onItemsChange?.(items);
     renderStats();
-    renderList();
+    renderList({ keepCount: true });
   };
 
   // 清單按鈕改用事件委派：5,000 筆時不必每次重繪都綁上萬個監聽器
@@ -641,6 +666,13 @@ function renderFloatingVocabularyPanel(body, initialItems, options = {}) {
     const button = e.target?.closest?.('button');
     if (!button || !listEl.contains(button)) return;
     e.stopPropagation();
+    if (button.dataset.vocabMore) {
+      // 焦點移到新出現的第一列，鍵盤使用者不會掉回清單外
+      const firstNew = renderedCount;
+      appendRows(VOCAB_PANEL_BATCH);
+      listEl.querySelectorAll('.g-vocab-panel-item')[firstNew]?.querySelector('button')?.focus();
+      return;
+    }
     const { vocabDelete, vocabCopy, vocabStatus, vocabReview } = button.dataset;
     if (vocabDelete) {
       try {
@@ -665,7 +697,7 @@ function renderFloatingVocabularyPanel(body, initialItems, options = {}) {
         if (updated) commitItems(updateVocabularyPanelItems(items, updated));
       } catch {
         button.textContent = '更新失敗';
-        setTimeout(renderList, 1500); // 由 items 重建按鈕文字（WS-E A1'''）
+        setTimeout(() => renderList({ keepCount: true }), 1500); // 由 items 重建按鈕文字（WS-E A1'''）
       }
     }
   });

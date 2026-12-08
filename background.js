@@ -783,22 +783,47 @@ async function handleWithModelFallback(params, model) {
 // 日期當英文送去翻。
 const BUILTIN_MIN_DETECTION_CONFIDENCE = 0.8;
 
-async function detectBuiltinSourceLanguage(text, signal) {
+// 語言偵測器整個 service worker 共用一個：全新 profile 的偵測模型也要下載，
+// 若每個請求各自 create({ signal })，30 秒逾時會連下載一起砍掉、下一段又從頭下載，
+// 整頁每段都逾時（2026-11-25 W3C 長文 0/7 的疑似根因）。建立時不帶請求的 signal，
+// 請求取消只放棄自己的等待；建立失敗就清快取讓下次重試。以 API 物件當鍵，換掉（測試）就重建。
+let sharedLanguageDetector = null; // { api, promise }
+
+function getSharedLanguageDetector() {
+  const api = self.LanguageDetector;
+  if (!sharedLanguageDetector || sharedLanguageDetector.api !== api) {
+    const entry = { api };
+    entry.promise = (async () => api.create())();
+    entry.promise.catch(() => { if (sharedLanguageDetector === entry) sharedLanguageDetector = null; });
+    sharedLanguageDetector = entry;
+  }
+  return sharedLanguageDetector.promise;
+}
+
+async function getBuiltinDetectorAvailability() {
+  try {
+    return typeof self.LanguageDetector.availability === 'function'
+      ? await self.LanguageDetector.availability()
+      : 'available';
+  } catch {
+    return 'unknown';
+  }
+}
+
+async function detectBuiltinSourceLanguage(text, signal, onDownloadStart) {
   if (typeof self.LanguageDetector === 'undefined') {
     throw new Error('此瀏覽器不支援內建語言偵測，請改用雲端模型');
   }
-  const detector = await self.LanguageDetector.create({ signal });
-  try {
-    const results = await detector.detect(text, { signal });
-    const top = Array.isArray(results) ? results[0] : null;
-    if (!top || !top.detectedLanguage || top.detectedLanguage === 'und'
-        || Number(top.confidence) < BUILTIN_MIN_DETECTION_CONFIDENCE) {
-      throw new Error('無法判定來源語言，請改用雲端模型翻譯');
-    }
-    return top.detectedLanguage;
-  } finally {
-    if (detector.destroy) detector.destroy();
+  // 偵測模型還沒就緒：先通知串流端把逾時換成下載用的長度，再等建立
+  if (onDownloadStart && await getBuiltinDetectorAvailability() !== 'available') onDownloadStart();
+  const detector = await waitWithSignal(getSharedLanguageDetector(), signal);
+  const results = await detector.detect(text, { signal });
+  const top = Array.isArray(results) ? results[0] : null;
+  if (!top || !top.detectedLanguage || top.detectedLanguage === 'und'
+      || Number(top.confidence) < BUILTIN_MIN_DETECTION_CONFIDENCE) {
+    throw new Error('無法判定來源語言，請改用雲端模型翻譯');
   }
+  return top.detectedLanguage;
 }
 
 async function handleBuiltinTranslateRequest({ action, selectedText, targetLanguage, browserLanguage, pageTranslation, signal, onProgress, onDownloadStart }) {
@@ -823,8 +848,15 @@ async function handleBuiltinTranslateRequest({ action, selectedText, targetLangu
   } else {
     items = [{ id: 1, text: String(selectedText || '') }];
   }
+  // 偵測器與翻譯器都可能要下載：download-start 一個請求只送一次
+  let downloadStartSent = false;
+  const notifyDownloadStart = onDownloadStart && (() => {
+    if (downloadStartSent) return;
+    downloadStartSent = true;
+    onDownloadStart();
+  });
   const target = ModelRegistry.toBuiltinLanguageCode(targetLanguage, browserLanguage);
-  const source = await detectBuiltinSourceLanguage(items.map(item => String(item?.text || '')).join('\n'), signal);
+  const source = await detectBuiltinSourceLanguage(items.map(item => String(item?.text || '')).join('\n'), signal, notifyDownloadStart);
 
   // 來源＝目標就不送翻譯：省一次呼叫，也避開相同語言對的未定義行為
   if (source === target) {
@@ -835,7 +867,7 @@ async function handleBuiltinTranslateRequest({ action, selectedText, targetLangu
 
   // 模型還沒下載好就先通知：串流端據此把逾時換成下載用的長度。
   // 只延長逾時、不畫進度條——service worker 的 availability() 偏保守，模型已在也可能回 downloadable
-  if (onDownloadStart && await getBuiltinTranslatorAvailability(source, target) !== 'available') onDownloadStart();
+  if (notifyDownloadStart && await getBuiltinTranslatorAvailability(source, target) !== 'available') notifyDownloadStart();
 
   const { entry, release } = acquireBuiltinTranslator(source, target, onProgress);
   try {

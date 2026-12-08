@@ -479,6 +479,58 @@ describe('floating vocabulary panel', () => {
     jest.useRealTimers();
   });
 
+  // 2026-12-08 Windows e2e：5,000 筆一次畫完開面板 14–18 秒；改成分批顯示
+  it('大量單字分批顯示：先畫一批，按鈕與捲動補下一批，搜尋仍涵蓋全部資料', async () => {
+    const setup = createContentContext();
+    context = setup.context;
+    ['content/site-policy.js', 'content/state.js', 'content/dom.js', 'content/utils.js',
+      'content/vocabulary.js', 'content/result-card.js', 'content/floating-ball.js']
+      .forEach(file => runContentScript(file, context));
+
+    const items = {};
+    for (let i = 1; i <= 450; i++) {
+      const id = `en:w${String(i).padStart(3, '0')}`;
+      // 越前面的越新：清單依時間新到舊，w001 在最上面
+      const at = new Date(Date.parse('2026-05-26T04:00:00.000Z') - i * 60000).toISOString();
+      items[id] = { id, word: `w${String(i).padStart(3, '0')}`, lang: 'en', createdAt: at, lastSeenAt: at,
+        nextReviewAt: '2026-06-30T04:00:00.000Z', count: 1, status: 'learning' };
+    }
+    setup.localStore.fanFanBaVocabularyItems = items;
+
+    await context.showFloatingVocabularyPanel();
+    const list = document.querySelector('.g-vocab-panel-list');
+    const rows = () => list.querySelectorAll('.g-vocab-panel-item').length;
+    const more = () => list.querySelector('.g-vocab-more');
+
+    expect(rows()).toBe(200);
+    expect(more().textContent).toBe('再顯示 200 筆（還有 250 筆）');
+
+    // 按鈕：補一批，焦點落在新出現的第一列
+    more().click();
+    expect(rows()).toBe(400);
+    expect(document.activeElement.closest('.g-vocab-panel-item').querySelector('.g-vocab-panel-word').textContent).toBe('w201');
+
+    // 捲到底：自動補完，按鈕消失
+    list.dispatchEvent(new Event('scroll'));
+    expect(rows()).toBe(450);
+    expect(more()).toBeNull();
+
+    // 刪除一筆：保留已展開的列數，不被拉回第一批
+    list.querySelector('[data-vocab-delete="en:w001"]').click();
+    await jest.advanceTimersByTimeAsync(0);
+    expect(rows()).toBe(449);
+
+    // 搜尋針對全部資料：還沒畫出來的也找得到，搜尋後重新從第一批開始
+    const search = document.querySelector('.g-vocab-search');
+    search.value = 'w450';
+    search.dispatchEvent(new Event('input'));
+    expect(rows()).toBe(1);
+    expect(list.querySelector('.g-vocab-panel-word').textContent).toBe('w450');
+    search.value = '';
+    search.dispatchEvent(new Event('input'));
+    expect(rows()).toBe(200);
+  });
+
   it('renders today entries and copies Markdown or CSV exports', async () => {
     const setup = createContentContext();
     context = setup.context;

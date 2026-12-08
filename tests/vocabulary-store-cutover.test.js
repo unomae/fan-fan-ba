@@ -170,6 +170,65 @@ describe('cutover：IDB → mirror-only', () => {
     expect(Object.keys(data[KEY]).sort()).toEqual(['en:cat', 'en:dog']);
   });
 
+  // PLAN〈cutover｜舊 DB 佔用情境未驗〉：舊 DB 被其他 context 佔住時，deleteDatabase
+  // 只會觸發 onblocked、庫仍在。契約＝不阻塞 CRUD、不 reject；下次啟動冪等重試
+  // （不覆寫備份鍵、不回滾鏡像、再刪一次），佔用解除後才真的刪掉。
+  it('刪庫被佔用（onblocked）：不阻塞 CRUD，下次啟動冪等補刪', async () => {
+    const data = installStatefulLocalStorage({
+      [KEY]: { 'en:cat': entry('en:cat', 'cat', { lastSeenAt: '2026-07-10T00:00:00.000Z' }) }
+    });
+    const idbRows = [entry('en:dog', 'dog', { lastSeenAt: '2026-07-01T00:00:00.000Z' })];
+    const fake = makeFakeIndexedDb(idbRows);
+    let blocked = true;
+    const requests = [];
+    fake.deleteDatabase = name => {
+      fake.state.deleted.push(name);
+      const request = {};
+      requests.push(request);
+      // 被佔用：只發 onblocked，不發 onsuccess／onerror，庫繼續存在
+      setTimeout(() => { if (blocked) request.onblocked?.(); else request.onsuccess?.(); }, 0);
+      return request;
+    };
+    fake.databases = async () => (fake.state.dbGone ? [] : [{ name: DB_NAME, version: 1 }]);
+    global.indexedDB = fake;
+
+    // 第一次啟動：刪庫被擋
+    let Store = freshStore();
+    await expect(Store.listItems()).resolves.toBeDefined(); // CRUD 不被 onblocked 卡住
+    await Store.upsertItem(entry('en:fox', 'fox'));          // 後續寫入照常
+    expect(fake.state.deleted).toEqual([DB_NAME]);           // 有嘗試刪
+    expect(Object.keys(data[KEY]).sort()).toEqual(['en:cat', 'en:dog', 'en:fox']);
+    const firstBackup = JSON.parse(JSON.stringify(data[BACKUP_KEY]));
+
+    // 第二次啟動：庫仍在（殘留）→ 冪等重試，不回滾第一次啟動後的寫入
+    Store = freshStore();
+    await Store.listItems();
+    expect(fake.state.deleted).toEqual([DB_NAME, DB_NAME]);  // 補刪一次
+    expect(data[BACKUP_KEY]).toEqual(firstBackup);           // write-if-absent
+    expect(Object.keys(data[KEY]).sort()).toEqual(['en:cat', 'en:dog', 'en:fox']);
+
+    // 佔用解除後的下次啟動：庫已不在 → 不再刪、清 marker
+    blocked = false;
+    fake.state.dbGone = true;
+    data[MARKER_KEY] = '2026-06-01';
+    Store = freshStore();
+    await Store.listItems();
+    expect(fake.state.deleted).toHaveLength(2);
+    expect(data[MARKER_KEY]).toBeUndefined();
+    expect(requests).toHaveLength(2);
+  });
+
+  it('deleteDatabase 直接 throw：cutover 不 reject，鏡像已合併', async () => {
+    const data = installStatefulLocalStorage({ [KEY]: { 'en:cat': entry('en:cat', 'cat') } });
+    const fake = makeFakeIndexedDb([entry('en:dog', 'dog')]);
+    fake.deleteDatabase = () => { throw new Error('模擬 InvalidStateError'); };
+    global.indexedDB = fake;
+
+    const Store = freshStore();
+    await expect(Store._runCutoverForTests()).resolves.toBeUndefined();
+    expect(Object.keys(data[KEY]).sort()).toEqual(['en:cat', 'en:dog']);
+  });
+
   it('cutover 已完成（無 DB）：過期備份鍵 30 天後清除', async () => {
     const staleSavedAt = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000).toISOString();
     const data = installStatefulLocalStorage({

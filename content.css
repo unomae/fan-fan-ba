@@ -206,7 +206,8 @@
 .g-vocab-export,
 .g-vocab-status,
 .g-vocab-copy,
-.g-vocab-delete {
+.g-vocab-delete,
+.g-vocab-more {
   min-height: 30px !important;
   padding: 5px 9px !important;
   border: 1px solid var(--ffb-olive-7) !important;
@@ -224,7 +225,8 @@
 .g-vocab-menu-toggle:hover,
 .g-vocab-export:hover,
 .g-vocab-status:hover,
-.g-vocab-copy:hover {
+.g-vocab-copy:hover,
+.g-vocab-more:hover {
   background: var(--ffb-lime-4) !important;
   border-color: var(--ffb-lime-7) !important;
   color: var(--ffb-lime-12) !important;
@@ -242,7 +244,8 @@
 .g-vocab-export:focus-visible,
 .g-vocab-status:focus-visible,
 .g-vocab-copy:focus-visible,
-.g-vocab-delete:focus-visible {
+.g-vocab-delete:focus-visible,
+.g-vocab-more:focus-visible {
   outline: 2px solid var(--ffb-focus) !important;
   outline-offset: 2px !important;
 }
@@ -253,6 +256,13 @@
   gap: 8px !important;
   max-height: 360px !important;
   overflow: auto !important;
+}
+
+/* 分批顯示的尾端按鈕：佔滿清單寬度，捲到底也會自動補下一批 */
+.g-vocab-more {
+  flex: none !important;
+  width: 100% !important;
+  color: var(--ffb-olive-11) !important;
 }
 
 .g-vocab-panel-item {

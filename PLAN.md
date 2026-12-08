@@ -10,7 +10,7 @@
 |------|------|
 | 版本 | v1.12.0（package.json；尚未發布到 Chrome Web Store） |
 | 自動化單元測試 | 全綠，數字以 `npm test` 輸出為準、文件不記（涵蓋設定頁總覽與未儲存提示、模型清冊完整性鎖、錯誤碼型別回歸、字典例句加粗、快捷鍵／右鍵選單分派、結果卡單次模型與自訂端點、自訂動作資料層與內建 prompt 逐字比對、自訂動作三種版面與串流、設定頁動作編輯器、工具列更多動作選單、各功能模型對照表、長難句分析、寫作批改、設定頁搜尋與新功能標籤、術語表（含多分頁同步）、模型比較、單字卡四級評分） |
-| e2e | `npm run e2e`：Playwright 驅動真 Chrome ＋ 真擴充，49 案＝45 PASS / 0 FAIL / 4 PARTIAL（2026-12-03，macOS，分支 `feat/ui-restructure`；改 code 先 `npm run package`，啟動時自動比對建置指紋） |
+| e2e | `npm run e2e`：Playwright 驅動真 Chrome ＋ 真擴充，53 案＝49 PASS / 0 FAIL / 4 PARTIAL（2026-12-08，Windows，Chrome for Testing＋全新 profile；macOS 最後一次是 12-03 的 49 案 45 PASS。改 code 先 `npm run package`，啟動時自動比對建置指紋） |
 | 手動 QA | 全表 72/78（2026-11-24）；剩 6 項＝Tier 4 的 3 格（都需 KAKA；Cloud Sync 歸上架時再開）加 Tier 5 送審 3 項（見 `MANUAL-QA.md` 執行順序節） |
 | 上架 | **2026-09-20 裁決：暫緩送審，先做功能**；2026-11-24 上架專屬兩項移到「上架時再開」段。Chrome Web Store 仍是 release checkpoint |
 | 2026-08-26 全面審查 | 四路平行審查完成：code（30+ 項）、UI/UX（30 項）、流程（A1-A6＋B1-B5）；總評＝工程底子前段班，上架 blocker 集中在安全 P1×2、a11y、上架材料 |
@@ -35,8 +35,8 @@
 - **8. 介面重構（2026-12）**〔待人驗〕
 
   - **目的**：設定頁換分類少一步、popup 先看到今天的學習狀況、單字本複習一次一張卡；配色不動。
-  - **現況**：14 片完成，2026-12-03 已併回 master（人驗前先併），版號 v1.12.0。2026-12-03 量測（macOS）：jest 57 suites／1017 tests 全過；e2e 49 案＝45 PASS／0 FAIL／4 PARTIAL（PARTIAL 同改版前）。Windows 尚未重跑全量 e2e。
-  - **接續**：KAKA 照 `MANUAL-QA.md`〈2026-12 介面重構（v1.12.0）〉人驗，有問題直接在 master 修 → 全過後本項搬 `CHANGELOG.md`。
+  - **現況**：14 片完成，2026-12-03 已併回 master（人驗前先併），版號 v1.12.0。2026-12-03 量測（macOS）：jest 57 suites／1017 tests 全過；e2e 49 案＝45 PASS／0 FAIL／4 PARTIAL（PARTIAL 同改版前）。2026-12-08 Windows 全量 e2e 抓到 5,000 筆開單字本面板退步（14–18 秒，改版前 8–11 秒），已改分批顯示修好，修正後 Windows 53 案 49 PASS／0 FAIL／4 PARTIAL（見 `CHANGELOG.md` 2026-12-08）。
+  - **接續**：KAKA 照 `MANUAL-QA.md`〈2026-12 介面重構（v1.12.0）〉人驗（12-08 新增一格：分批顯示的捲動手感），有問題直接在 master 修 → 全過後本項搬 `CHANGELOG.md`。
   - **詳情**：`CHANGELOG.md` 2026-12-03；`design.md` §1.5、§8 與浮層 UI 節；`MANUAL-QA.md`〈2026-12 介面重構（v1.12.0）〉
 
 ### 內建翻譯 provider
@@ -46,7 +46,8 @@
   - **目的**：讓沒有金鑰的人也能用全文翻譯，有金鑰者這條路徑改走本機；詞典與 optimize 不動。
   - **現況**：主體與自動接續已完成，仍保留真人驗收。2026-10-27 全新 Chrome 155 profile、真 storage／真內建模型已驗無 API key 儲存重開、18 段捲動接續、動態追加、停止與還原；首次下載超過 30 秒的情境仍只有單元測試。模型下載受測試啟動參數影響，細節見 CHANGELOG 同日紀錄；腳本實測不代替人眼譯文品質與日常瀏覽器驗收。
   - **接續**：KAKA 實機人驗（不需 API key）：①`npm run package` 後用全新測試 profile 載入 `dist/pkg` ②設定頁「全文翻譯」選「瀏覽器內建翻譯」並儲存，重開確認 ③英文長文啟動全文翻譯後捲動，譯文須自動接續、不需再點；首次下載檢查進度條 ④確認譯文品質與順序，再驗停止／還原。人驗通過才勾掉本項並搬 CHANGELOG。
-  - **11-25 補驗**：Chrome for Testing 158 全新 profile 已驗免金鑰儲存、重開設定。W3C 英文長文出現請求逾時，本輪未取得可判讀的譯文。下次先釐清模型建立與逾時，再驗續翻、品質、順序與還原；見 `MANUAL-QA.md`〈第 3、7 項補驗〉。
+  - **11-25 補驗**：Chrome for Testing 158 全新 profile 已驗免金鑰儲存、重開設定。W3C 英文長文出現請求逾時，本輪未取得可判讀的譯文。見 `MANUAL-QA.md`〈第 3、7 項補驗〉。
+  - **12-08 逾時疑似根因已修（未真瀏覽器重驗）**：語言偵測模型下載發生在延長逾時之前，且綁單一請求的 signal，每段 30 秒被砍、下一段重下載。已改成先送 `download-start`＋偵測器共用（`CHANGELOG.md` 2026-12-08）。人驗時先用全新 profile 重跑 W3C 長文確認拿得到譯文，再驗續翻、品質、順序與還原。
   - **詳情**：`background.js` 的 `resolveRoute`／`handleOpenAICompatRequest`（引用符號不引行號）；`models.js` 的 `PROVIDERS`；可行性實測見 `CHANGELOG.md` 2026-10-22「PLAN 第 6 項結案」與 memory `reference_chrome_builtin_ai_probe`
 
 ## 缺資料／風險處置待決
@@ -58,9 +59,9 @@
 - **cutover｜舊 DB 佔用情境未驗**
 
   - **目的**：釐清舊 DB 被佔用時的清理風險。
-  - **現況**：風險：cutover 刪庫的 `onblocked` 路徑從未驗證（舊 DB 被佔住時 fire-and-forget，靠下次啟動補刪） | 證據：`vocabulary-store.js:229`、`MANUAL-QA.md`〈還沒驗到的〉段 | 處置建議：低機率；可補一條多 context 的 e2e 或接受現狀並記錄
-  - **接續**：先補 onblocked 自然情境證據，再決定處置；不直接刪庫。
-  - **詳情**：`vocabulary-store.js:229`；`MANUAL-QA.md`
+  - **現況**：風險：cutover 刪庫的 `onblocked` 路徑（舊 DB 被佔住時 fire-and-forget，靠下次啟動補刪） | 證據：`vocabulary-store.js` 的 `cutoverFromIndexedDb`、`MANUAL-QA.md`〈還沒驗到的〉段 | 2026-12-08 已補契約測試鎖住「不阻塞 CRUD／下次冪等補刪／解除後清 marker」；真瀏覽器多 context 佔用的自然情境仍未跑過。
+  - **接續**：〔待裁決〕建議接受現狀結案（低機率、契約已鎖、舊 DB 只存在 v1.10.0 以前升級上來的使用者）；要更嚴就補一條多 context e2e。不直接刪庫。
+  - **詳情**：`vocabulary-store.js` 的 `cutoverFromIndexedDb`；`tests/vocabulary-store-cutover.test.js`；`MANUAL-QA.md`
 
 ### 介面與操作體驗（續 2）
 

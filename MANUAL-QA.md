@@ -128,6 +128,10 @@ profile 用 `--user-data-dir="C:\tmp\ffb-qa\p{1,2,3}"` 開，擴充以「載入�
 **還沒驗到的**：`onblocked`（有其他分頁佔住舊 DB 時 `deleteDatabase` 會卡住）走的是
 fire-and-forget 出佇列鏈、下次啟動補刪的路徑——三個 profile 都只有單一 SW context，沒有觸發到。
 屬低機率且設計上已不阻塞 CRUD，未另闢 TC。
+**2026-12-08 補契約測試**（`tests/vocabulary-store-cutover.test.js`）：模擬刪庫只觸發 `onblocked`、庫仍在，鎖住三件事——
+①同一次啟動的 CRUD 不被卡住、後續寫入照常；②下次啟動冪等補刪（備份鍵不覆寫、不回滾鏡像）；③佔用解除後不再刪、清 marker。
+另一條鎖 `deleteDatabase` 直接 throw 時 cutover 不 reject。把刪庫改成「等刪完才繼續」的突變會讓新案變紅。
+真瀏覽器多 context 佔用的自然情境仍未跑過。
 
 ---
 
@@ -531,6 +535,8 @@ Windows，全新隔離 profile，Chrome for Testing 158.0.8127.88。載入 v1.11
 - **第 3 項，語境與 Obsidian**。全新 profile 改用真內建模型，前文描述洪水，目標句為「By morning the bank had collapsed.」。Alt+T 回「請求逾時或已取消，請稍後重試」，無譯文可供判讀。日常 Chrome 交出 Obsidian URI 後的焦點切換仍待實測。
 - **第 7 項，免金鑰設定與公開長文**。從設定頁選「瀏覽器內建翻譯」並儲存，重載設定頁後選項仍在。service worker 對英翻繁中回報 `downloadable`。開啟 W3C〈Cool URIs don't change〉並啟動全文翻譯，面板收進 7 段；約 270 秒顯示成功 0、失敗 7，至 330 秒仍顯示「翻譯中 0/7」，段落錯誤為「請求逾時或已取消，請稍後重試」。未取得模型下載完成、譯文順序、品質及成功後捲動續翻的證據。測試網址為 https://www.w3.org/Provider/Style/URI.html 。
 
+- **2026-12-08 第 7 項逾時疑似根因已修（未在真瀏覽器重驗）**：語言偵測器 `LanguageDetector.create()` 在全新 profile 也要下載模型，舊程式在送出 `download-start`（把 30 秒逾時換成下載用的 5 分鐘）之前就建立偵測器，且建立時綁著每個請求自己的 signal，所以每段 30 秒一到連下載一起被中斷、下一段又從頭下載，吻合上面「7 段全部逾時」。改成偵測模型未就緒時先送 `download-start`，偵測器整個 service worker 共用一個、建立不綁單一請求。單元測試鎖住（舊程式 2 條紅、新程式綠）。下次人驗第 7 項時用全新 profile 重跑 W3C 長文，確認是否取得譯文。
+
 ### 2026-11-20 Tier 3／4 補驗（Claude，模擬 provider）
 
 - **環境**：Win、Chrome for Testing（`ms-playwright/chromium-1161`）以 `--load-extension` 載入 `dist/pkg`（v1.11.1，build `88a7523edaa8`），全新拋棄式 profile。打包前先 `npm ci`：本機 `node_modules` 缺 lockfile 裡的 `pdfjs-dist`，`npm run package` 原本會失敗。
@@ -813,6 +819,7 @@ Windows Chrome 157.0.8103.50、隔離 profile、SW 指紋 `559f5b8d8db7`。使�
 - [ ] 翻面後的四顆評分鈕都是同一種淡藍色，沒有用顏色區分「忘了」與「很熟」。確認不需要用顏色區分
 - [ ] 面板標題列與分頁列之間有約 30px 空白（改版前就有，這次沒動）。確認要不要另外處理
 - [ ] 把瀏覽器視窗拉矮到約 600px 高，開「單字本」分頁、清單捲到底：最後一筆完整看得到，面板不超出視窗；展開「匯出」後也一樣
+- [ ] （2026-12-08 分批顯示）單字超過 200 個時，「單字本」分頁先列 200 筆，捲到接近底部自動接下一批，清單最後有「再顯示 200 筆（還有 N 筆）」按鈕。日常 Chrome、真實單字本連續往下捲：接續時不跳動、捲軸位置不亂跑；用 Tab 走到「再顯示」按 Enter，焦點落在新出現的第一筆。確認捲軸長度隨捲動變長可以接受
 
 ### 全文翻譯控制面板
 - [ ] 在一般文章頁開全文翻譯，看控制面板的操作區：上列是三段切換「雙語｜譯文｜原文」，下列是「複製譯文」「複製雙語」與停止、還原。確認兩列的版面看起來順，要按的東西一眼找得到

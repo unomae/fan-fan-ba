@@ -645,6 +645,59 @@ describe('Background module', () => {
         expect(translator.createCalls).toBe(1);
       });
 
+      // 2026-11-25 W3C 長文 0/7 全逾時：全新 profile 的語言偵測模型也要下載，
+      // 舊寫法在送 download-start 之前就 create({ signal })，30 秒一到連下載一起被砍
+      function controllableDetector() {
+        const state = { createCalls: 0, resolve: null };
+        global.LanguageDetector = {
+          availability: async () => 'downloadable',
+          create: (opts) => {
+            state.createCalls++;
+            state.createOpts = opts;
+            return new Promise(resolve => { state.resolve = resolve; });
+          }
+        };
+        state.finish = () => state.resolve({ detect: async () => [{ detectedLanguage: 'en', confidence: 0.99 }] });
+        return state;
+      }
+
+      it('偵測模型要下載 3 分鐘：先送 download-start、不逾時，最後拿到譯文', async () => {
+        jest.useFakeTimers();
+        const detector = controllableDetector();
+        mockTranslator();
+        const { posted, send } = openStreamPort();
+        const done = send(pageRequest());
+
+        await jest.advanceTimersByTimeAsync(0);
+        expect(posted.filter(m => m.status?.kind === 'download-start')).toHaveLength(1);
+        await jest.advanceTimersByTimeAsync(3 * 60 * 1000);
+        expect(posted.some(m => m.error)).toBe(false);
+        detector.finish();
+        await done;
+
+        expect(posted.some(m => m.error)).toBe(false);
+        expect(JSON.parse(posted.find(m => m.chunk).chunk).translations).toEqual([{ id: 1, translation: '[en->zh-Hant]alpha' }]);
+        expect(posted.filter(m => m.status?.kind === 'download-start')).toHaveLength(1); // 偵測＋翻譯只送一次
+        expect(detector.createOpts?.signal).toBeUndefined(); // 建立不綁單一請求的 signal
+      });
+
+      it('第一個請求取消：共用的偵測器不中斷、只建立一次，第二個請求拿到譯文', async () => {
+        const detector = controllableDetector();
+        mockTranslator();
+        const controller = new AbortController();
+        const first = handleBuiltinTranslateRequest(batchRequest([{ id: 1, text: 'alpha' }], { signal: controller.signal }));
+        await new Promise(r => setTimeout(r, 0));
+        const second = handleBuiltinTranslateRequest(batchRequest([{ id: 2, text: 'beta' }]));
+        await new Promise(r => setTimeout(r, 0));
+
+        controller.abort();
+        await expect(first).rejects.toMatchObject({ name: 'AbortError' });
+        detector.finish();
+
+        expect(JSON.parse((await second).result).translations).toEqual([{ id: 2, translation: '[en->zh-Hant]beta' }]);
+        expect(detector.createCalls).toBe(1);
+      });
+
       it('translate() 出錯：訊息包成中文，保留原因', async () => {
         mockDetector('en', 0.99);
         const translator = controllableTranslator({
