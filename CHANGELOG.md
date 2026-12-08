@@ -20,7 +20,8 @@
 - **cutover 舊 DB 佔用情境**（`tests/vocabulary-store-cutover.test.js`）：補 `onblocked` 與 `deleteDatabase` 直接 throw 兩條契約測試，見 `MANUAL-QA.md` Tier 1〈還沒驗到的〉。產品程式未改。**KAKA 12-08 裁決接受現狀結案**（低機率、契約已鎖、舊 DB 只存在 v1.10.0 以前升級上來的使用者），不補多 context e2e，PLAN 該項移除。
 
 **驗證**：Jest 57 suites／1028 tests 全過、0 skip（Windows）。新測試都做了 fail-then-pass：分批顯示換回舊程式 1 紅；偵測器修正換回舊程式 2 紅；cutover 把刪庫改成等刪完才繼續的突變 5 紅，還原後全綠。修正後 Windows 全量 e2e 53 案＝49 PASS／0 FAIL／4 PARTIAL（PARTIAL 同改版前四條：需要金鑰、連外或帳號）。
-**未涵蓋**：分批顯示的捲動手感與內建翻譯真模型長文，列在 `MANUAL-QA.md`（單字本面板節、第 3、7 項補驗節）。macOS 未重跑。
+**未涵蓋**：分批顯示的捲動手感與內建翻譯真模型長文，列在 `MANUAL-QA.md`（單字本面板節、第 3、7 項補驗節）。
+**macOS 補跑（同日）**：`master` `73d24f2`、build `2cfff9c9ccdc`，Chrome for Testing `chromium-1223`（arm64）＋全新 profile 跑全量 53 案＝49 PASS／0 FAIL／4 PARTIAL，PARTIAL 與 Windows 同四條（需要金鑰、連外或帳號）；「5,000 筆下 UI 不卡死」開面板 1,987ms、搜尋 19ms、切狀態 846ms（門檻 15s／5s／5s）。
 
 ## 2026-12-03 — v1.12.0：設定頁側欄、popup 今日摘要、單字本複習卡、歡迎頁與選單改版
 
