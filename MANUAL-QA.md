@@ -131,7 +131,7 @@ fire-and-forget 出佇列鏈、下次啟動補刪的路徑——三個 profile �
 **2026-12-08 補契約測試**（`tests/vocabulary-store-cutover.test.js`）：模擬刪庫只觸發 `onblocked`、庫仍在，鎖住三件事——
 ①同一次啟動的 CRUD 不被卡住、後續寫入照常；②下次啟動冪等補刪（備份鍵不覆寫、不回滾鏡像）；③佔用解除後不再刪、清 marker。
 另一條鎖 `deleteDatabase` 直接 throw 時 cutover 不 reject。把刪庫改成「等刪完才繼續」的突變會讓新案變紅。
-真瀏覽器多 context 佔用的自然情境仍未跑過。
+真瀏覽器多 context 佔用的自然情境仍未跑過；KAKA 12-08 裁決接受現狀結案，不另闢 TC。
 
 ---
 

@@ -54,15 +54,6 @@
 
 ### 已知風險／技術債（有證據）
 
-### 翻譯與資料可靠性（續 2）
-
-- **cutover｜舊 DB 佔用情境未驗**
-
-  - **目的**：釐清舊 DB 被佔用時的清理風險。
-  - **現況**：風險：cutover 刪庫的 `onblocked` 路徑（舊 DB 被佔住時 fire-and-forget，靠下次啟動補刪） | 證據：`vocabulary-store.js` 的 `cutoverFromIndexedDb`、`MANUAL-QA.md`〈還沒驗到的〉段 | 2026-12-08 已補契約測試鎖住「不阻塞 CRUD／下次冪等補刪／解除後清 marker」；真瀏覽器多 context 佔用的自然情境仍未跑過。
-  - **接續**：〔待裁決〕建議接受現狀結案（低機率、契約已鎖、舊 DB 只存在 v1.10.0 以前升級上來的使用者）；要更嚴就補一條多 context e2e。不直接刪庫。
-  - **詳情**：`vocabulary-store.js` 的 `cutoverFromIndexedDb`；`tests/vocabulary-store-cutover.test.js`；`MANUAL-QA.md`
-
 ### 介面與操作體驗（續 2）
 
 - **content.css 整理（2708 行）deferred**

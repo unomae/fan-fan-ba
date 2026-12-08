@@ -8,7 +8,7 @@
 - **Windows 全量 e2e（補 v1.12.0 缺口）**：Chrome for Testing（`chromium-1161`）＋全新 profile 跑 53 案，修正前 48 PASS／**1 FAIL**／4 PARTIAL。FAIL 是「5,000 筆下 UI 不卡死」：開面板 16.2 秒超過 15 秒門檻，重跑兩次 14.4、17.9 秒，穩定重現。同機用改版前 commit `9fceb99`（v1.11.1）跑同一 suite 三次：8.4／9.8／11.3 秒，確認是 v1.12.0 的退步（同期搜尋反而從約 5 秒變約 2 秒）。
 - **單字本分批顯示**（`content/floating-ball.js`、`content.css`）：CDP 量測顯示一次插入 5,000 列（約 9.5 萬個節點）後，排版約 2 秒、樣式約 0.7 秒，其餘時間落在繪製；清單本身有正確限高 360px，IPC 只要 0.2–0.4 秒。改成先畫 200 列、捲到離底部 600px 內自動補下一批，尾端放「再顯示 200 筆（還有 N 筆）」按鈕給鍵盤與報讀器（按下後焦點移到新的第一筆）；刪除、切熟悉度時保留已展開的列數。篩選、搜尋、匯出仍針對全部資料。Windows 實測開面板 2.9／3.0／3.1／4.3 秒、搜尋 44–157ms。
 - **內建翻譯長文全段逾時的疑似根因**（`background.js`，PLAN 第 7 項）：全新 profile 的語言偵測模型也要下載，舊程式在送 `download-start` 前就 `LanguageDetector.create({ signal })`，30 秒逾時把下載一起砍掉、下一段重下載，吻合 11-25 W3C 長文 0/7。改成偵測模型未就緒先送 `download-start`（偵測加翻譯一個請求只送一次），偵測器全 service worker 共用、建立不綁單一請求的 signal，建立失敗清快取重試。**未在真瀏覽器重驗**。
-- **cutover 舊 DB 佔用情境**（`tests/vocabulary-store-cutover.test.js`）：補 `onblocked` 與 `deleteDatabase` 直接 throw 兩條契約測試，見 `MANUAL-QA.md` Tier 1〈還沒驗到的〉。產品程式未改。
+- **cutover 舊 DB 佔用情境**（`tests/vocabulary-store-cutover.test.js`）：補 `onblocked` 與 `deleteDatabase` 直接 throw 兩條契約測試，見 `MANUAL-QA.md` Tier 1〈還沒驗到的〉。產品程式未改。**KAKA 12-08 裁決接受現狀結案**（低機率、契約已鎖、舊 DB 只存在 v1.10.0 以前升級上來的使用者），不補多 context e2e，PLAN 該項移除。
 
 **驗證**：Jest 57 suites／1028 tests 全過、0 skip（Windows）。新測試都做了 fail-then-pass：分批顯示換回舊程式 1 紅；偵測器修正換回舊程式 2 紅；cutover 把刪庫改成等刪完才繼續的突變 5 紅，還原後全綠。修正後 Windows 全量 e2e 53 案＝49 PASS／0 FAIL／4 PARTIAL（PARTIAL 同改版前四條：需要金鑰、連外或帳號）。
 **未涵蓋**：分批顯示的捲動手感與內建翻譯真模型長文，列在 `MANUAL-QA.md`（單字本面板節、第 3、7 項補驗節）。macOS 未重跑。
