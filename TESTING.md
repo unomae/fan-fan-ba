@@ -13,11 +13,9 @@
 npm test
 ```
 
-- **本機有註冊 worktree 時要加過濾**：裸 `npm test` 會把 `.claude/worktrees/` 底下的測試檔一起掃進來，檔數會比主樹多一截。主樹取值一律用 `npx jest --testPathIgnorePatterns '<rootDir>/\.claude/'`（要錨定 `<rootDir>`：Windows 的 Git Bash 會把 `/` 開頭的參數改寫成 Windows 路徑，過濾會靜默失效）。
-- 設定在 [`jest.config.js`](jest.config.js)：`testEnvironment: 'jsdom'`、`setupFilesAfterEnv: jest.setup.js`。
+- 設定在 [`jest.config.js`](jest.config.js)：`testEnvironment: 'jsdom'`、`setupFilesAfterEnv: jest.setup.js`，並已內建排除 `<rootDir>/.claude/`（本機有註冊 worktree 時直接跑 `npm test` 即可，不需手動加過濾旗標）。
 - **覆蓋率預設不開**（2026-11-11 起；沒有任何工具或 CI 讀它）。要量時跑 `npx jest --coverage`，報告輸出到 `coverage/`（reporters：`text` 印在終端、`lcov` 供工具讀）。目前行覆蓋約 **68%**。
 - 跑單一檔：`npx jest tests/background.test.js`
-  - 要同時加 worktree 過濾時，**檔案路徑放在旗標前面**：`npx jest tests/background.test.js --testPathIgnorePatterns '<rootDir>/\.claude/'`。`--testPathIgnorePatterns` 收的是陣列，寫在它後面的路徑會被當成另一條忽略規則，結果變成跑「除了這個檔以外的全部」。
 - 跑單一案例：`npx jest -t "關鍵字"`
 - 序列執行（debug 偶發順序問題）：`npm test -- --runInBand`
 
@@ -29,7 +27,6 @@ npm test
 
 ```
 tests/
-├── setup.js                     # 早期 vitest setup（保留）
 ├── background.test.js           # background.js：API 分流 / retry / 驗證 / 訊息硬化 / 診斷計數
 ├── storage.test.js              # storage.js：API Key 遷移 + 本機診斷摘要
 ├── cloud-sync.test.js           # cloud-sync.js：Google Drive appData 同步

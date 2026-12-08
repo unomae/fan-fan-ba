@@ -5,6 +5,8 @@ process.env.TZ = 'Asia/Taipei';
 module.exports = {
   testEnvironment: 'jsdom',
   setupFilesAfterEnv: ['./jest.setup.js'],
+  // 忽略本樹底下的 .claude/worktrees/；必須錨定 <rootDir> 才不會在 worktree 內執行時把自身測試一起排除
+  testPathIgnorePatterns: ['/node_modules/', '<rootDir>/\\.claude/'],
   coverageDirectory: 'coverage',
   coverageReporters: ['text', 'lcov'],
 };
