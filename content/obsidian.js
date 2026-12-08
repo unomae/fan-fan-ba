@@ -22,7 +22,7 @@ function buildObsidianBlock({ tag, hm, date, preview }) {
     '',
     '---',
     '',
-    `### ${tag}（${hm}）`, // 文案規則：不用「·」當分隔
+    `### ${tag}（${hm}）`,
     `**原文：** \`${preview}\``,
     `> 來源：[${document.title}](${window.location.href})，${date}`,
     ''
