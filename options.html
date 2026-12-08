@@ -1027,6 +1027,11 @@
     /* 不讓說明被擠成一字一行：寬度不夠時由名稱欄省略、窄螢幕整列換行 */
     .action-pin-note { flex: 0 0 auto; color: var(--text-muted); font-size: var(--fs-meta); white-space: nowrap; }
     .action-pin-notice { color: var(--danger-text); font-size: var(--fs-meta); }
+    /* 模型下架被改回主模型的提示：獨佔一整行放在該列最下面 */
+    .action-row.has-model-note { flex-wrap: wrap; }
+    .action-model-note { display: flex; flex: 1 0 100%; align-items: center; gap: 8px; margin: 0; padding: 6px 8px; border-radius: 4px; color: var(--warn-text); background: var(--warn-soft); font-size: var(--fs-meta); }
+    .action-model-note span { flex: 1; min-width: 0; }
+    .action-model-note .btn-test { flex: 0 0 auto; }
     .action-pin-notice:not(:empty) { margin-top: 8px; }
     .action-status { min-height: 18px; color: var(--text-muted); font-size: var(--fs-meta); }
     .action-status.is-error, .action-error { color: var(--danger-text); }

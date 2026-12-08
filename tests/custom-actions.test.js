@@ -195,6 +195,31 @@ describe('動作清單', () => {
     expect(CustomActions.validateActionList(list).some(a => a.id === 'custom-vocab-note')).toBe(true);
   });
 
+  // 12-08 裁決：模型被換掉要讓使用者知道。讀取時記住原本的 id，存回去再讀出來仍在（不被下一次存檔洗掉）；
+  // 改選別的模型就自動清掉
+  it('模型被換掉時記住原本的 id，存檔往返保留；改選別的模型就清掉（自訂與內建都一樣）', () => {
+    const gone = 'openrouter:gone/model:free';
+    const list = CustomActions.normalizeActionList([
+      makeAction({ model: gone }),
+      { id: 'explain', builtin: true, model: gone }
+    ]);
+    const custom = list.find(a => a.id === 'custom-vocab-note');
+    const explain = list.find(a => a.id === 'explain');
+    expect(custom).toEqual(expect.objectContaining({ model: 'default', retiredModel: gone }));
+    expect(explain).toEqual(expect.objectContaining({ model: 'default', retiredModel: gone }));
+    // 沒被換掉的動作不帶這個欄位
+    expect(list.find(a => a.id === 'translate')).not.toHaveProperty('retiredModel');
+
+    const roundTrip = CustomActions.normalizeActionList(CustomActions.validateActionList(list));
+    expect(roundTrip.find(a => a.id === 'custom-vocab-note').retiredModel).toBe(gone);
+    expect(roundTrip.find(a => a.id === 'explain').retiredModel).toBe(gone);
+
+    const validModel = require('../models').MODELS.find(m => !m.pageTranslationOnly).id;
+    const repicked = CustomActions.validateActionList(list.map(a => ({ ...a, model: validModel })));
+    expect(repicked.find(a => a.id === 'custom-vocab-note')).not.toHaveProperty('retiredModel');
+    expect(repicked.find(a => a.id === 'explain')).not.toHaveProperty('retiredModel');
+  });
+
   it('存檔時嚴格：超過 20 個、代號重複、任一筆不合法都拒絕', () => {
     const twenty = Array.from({ length: 20 }, (_, i) => makeAction({ id: `custom-a${i}` }));
     expect(CustomActions.validateActionList(twenty).filter(a => !a.builtin)).toHaveLength(20);

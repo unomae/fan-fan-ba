@@ -84,6 +84,25 @@
     return Number.isInteger(value) && value >= 0 && value <= 999 ? value : fallback;
   }
 
+  // 模型下架被改回跟隨主模型時，記住原本的模型 id，讓設定頁能提示使用者。
+  // 只在模型確實是 default 時保留；使用者改選別的模型或按「知道了」就清掉。
+  const MAX_RETIRED_MODEL_CHARS = 200;
+  function readRetiredModel(value, model) {
+    if (model !== 'default' || typeof value !== 'string') return '';
+    const trimmed = value.trim();
+    return trimmed && trimmed !== 'default' ? trimmed.slice(0, MAX_RETIRED_MODEL_CHARS) : '';
+  }
+
+  // 讀取用：存的模型不合法（多半是下架）就改回 default，並回傳原本的 id
+  function recoverActionModel(stored) {
+    try {
+      const model = normalizeActionModel(stored?.model);
+      return { model, retiredModel: readRetiredModel(stored?.retiredModel, model) };
+    } catch {
+      return { model: 'default', retiredModel: readRetiredModel(stored?.model, 'default') };
+    }
+  }
+
   function normalizeActionModel(value) {
     if (value == null || value === '' || value === 'default') return 'default';
     if (typeof value !== 'string') fail('模型格式不正確');
@@ -141,7 +160,7 @@
     const saveTo = action.saveTo == null ? 'none' : action.saveTo;
     if (!SAVE_TARGETS.includes(saveTo)) fail('存檔目的地格式不正確');
 
-    return {
+    const result = {
       id,
       name: readString(action.name, MAX_NAME_CHARS, '動作名稱', { required: true }).trim(),
       icon,
@@ -156,12 +175,14 @@
       layout,
       saveTo
     };
+    const retiredModel = readRetiredModel(action.retiredModel, result.model);
+    if (retiredModel) result.retiredModel = retiredModel;
+    return result;
   }
 
   function buildBuiltinEntry(definition, stored = {}, index) {
-    let model = 'default';
-    try { model = normalizeActionModel(stored.model); } catch { /* 舊資料不合法就回預設 */ }
-    return {
+    const { model, retiredModel } = recoverActionModel(stored);
+    const entry = {
       id: definition.id,
       name: definition.name,
       icon: definition.icon,
@@ -171,6 +192,8 @@
       order: readOrder(stored.order, index),
       model
     };
+    if (retiredModel) entry.retiredModel = retiredModel;
+    return entry;
   }
 
   function sortByOrder(list) {
@@ -192,11 +215,11 @@
         continue;
       }
       if (customs.length >= MAX_CUSTOM_ACTIONS || seenIds.has(entry.id)) continue;
-      // 模型下架後存的 id 不在清冊：比照內建動作改回跟隨主模型，不因此丟掉整個動作
-      let model = 'default';
-      try { model = normalizeActionModel(entry.model); } catch { /* 不合法就跟隨主模型 */ }
+      // 模型下架後存的 id 不在清冊：比照內建動作改回跟隨主模型，不因此丟掉整個動作；
+      // 原本的 id 記在 retiredModel，設定頁據此提示
+      const { model, retiredModel } = recoverActionModel(entry);
       try {
-        customs.push(validateCustomAction({ ...entry, model }));
+        customs.push(validateCustomAction({ ...entry, model, retiredModel }));
         seenIds.add(entry.id);
       } catch { /* 略過壞資料 */ }
     }
@@ -232,8 +255,10 @@
   // 內建動作只存使用者可調的欄位，prompt 等內容不落地
   function toStoredEntry(entry) {
     if (!entry.builtin) return entry;
-    const { id, enabled, pinned, order, model } = entry;
-    return { id, builtin: true, enabled, pinned, order, model };
+    const { id, enabled, pinned, order, model, retiredModel } = entry;
+    const stored = { id, builtin: true, enabled, pinned, order, model };
+    if (retiredModel) stored.retiredModel = retiredModel;
+    return stored;
   }
 
   async function saveActionList(list) {

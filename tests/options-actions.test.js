@@ -323,6 +323,57 @@ describe('設定頁：自訂動作清單', () => {
 });
 
 // 「放在工具列」開關：對應網頁「⋯」選單原本的釘選行為（寫回 storage、啟用中最多 4 個、超過不寫入並提示）
+describe('設定頁：模型被換掉的提示', () => {
+  const gone = 'openrouter:gone/model:free';
+  const retired = {
+    id: 'custom-a', name: '動作甲', icon: 'pen', builtin: false, enabled: true, pinned: false, order: 4,
+    model: gone, systemPrompt: '', userPrompt: '{{selection}}',
+    fields: [{ key: 'result', label: '結果', description: '' }], layout: 'fields', saveTo: 'none'
+  };
+  const note = name => row(name).querySelector('.action-model-note');
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    global.fetch = jest.fn();
+  });
+
+  it('自訂動作的模型已下架：該列顯示原本的模型，其他列不顯示', async () => {
+    await loadOptions({ actionList: [retired] });
+    expect(note('動作甲').textContent).toContain(`原本指定的模型「${gone}」已不在支援清單，現在改用主模型`);
+    expect(note('翻譯')).toBeNull();
+  });
+
+  it('調順序等其他存檔不會把提示洗掉', async () => {
+    await loadOptions({ actionList: [retired] });
+    rowButton('動作甲', '↑').click();
+    await flush(); await flush();
+    const saved = store.actionList.find(action => action.id === 'custom-a');
+    expect(saved.model).toBe('default');
+    expect(saved.retiredModel).toBe(gone);
+    expect(note('動作甲')).not.toBeNull();
+  });
+
+  it('按「知道了」：提示消失、存回去不再帶原本的模型，模型維持跟隨主模型', async () => {
+    await loadOptions({ actionList: [retired] });
+    [...note('動作甲').querySelectorAll('button')].find(button => button.textContent === '知道了').click();
+    await flush(); await flush(); await flush();
+    const saved = store.actionList.find(action => action.id === 'custom-a');
+    expect(saved.model).toBe('default');
+    expect(saved).not.toHaveProperty('retiredModel');
+    expect(note('動作甲')).toBeNull();
+    expect($('actionListStatus').textContent).toContain('維持用主模型');
+  });
+
+  it('複製這個動作：副本不帶提示', async () => {
+    await loadOptions({ actionList: [retired] });
+    rowButton('動作甲', '複製').click();
+    await submitEditor();
+    const copy = storedCustoms().find(action => action.id !== 'custom-a');
+    expect(copy).toBeDefined();
+    expect(copy).not.toHaveProperty('retiredModel');
+  });
+});
+
 describe('設定頁：放在工具列', () => {
   const customA = {
     id: 'custom-a', name: '動作甲', icon: 'pen', builtin: false, enabled: true, pinned: false, order: 4,

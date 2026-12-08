@@ -3,6 +3,15 @@
 > 已結案的工作紀錄，新的在上。`PLAN.md` 只放「現在與下一步」，完成項搬來這裡。
 > 更早的歷史脈絡在 `MANUAL-QA.md`、`project-overview.html`、`TESTING.md` 與 git 歷史。
 
+## 2026-12-08 — 自訂動作的模型被換掉時加提示
+
+- **KAKA 12-08 裁決要提示**（原 PLAN〈整版 review 遺留〉「模型下架後，自訂動作的模型默默改成跟隨主模型」）。提示放設定頁「自訂動作」清單，結果卡不提示。
+- **資料層**（`custom-actions.js`）：讀取時存的模型不在清冊，除了照舊改回 `default`，另把原本的 id 記在 `retiredModel`；存檔往返保留，所以調順序、切工具列等其他存檔不會把提示洗掉。改選別的模型時自動清掉。內建與自訂動作都適用。
+- **設定頁**（`options/action-editor.js`、`options.html`）：該列下方整行黃底提示「原本指定的模型「X」已不在支援清單，現在改用主模型」，附「知道了」按鈕；按下後清掉 `retiredModel`、維持跟隨主模型。複製動作時副本不帶提示。
+
+**驗證**：Jest 57 suites／1033 tests 全過、0 skip（Windows）。新增 5 條測試（`tests/custom-actions.test.js` 1 條、`tests/options-actions.test.js` 4 條），換回舊程式 4 紅；沒紅的是「副本不帶提示」，舊程式本來就沒有這個欄位，它防的是新行為。
+**未涵蓋**：只在 jsdom 驗過，真實設定頁的版面與文案列在 `MANUAL-QA.md`〈設定頁：模型被換掉的提示〉。
+
 ## 2026-12-08 — Windows 全量 e2e、單字本分批顯示、內建翻譯偵測器逾時、cutover 佔用契約測試
 
 - **Windows 全量 e2e（補 v1.12.0 缺口）**：Chrome for Testing（`chromium-1161`）＋全新 profile 跑 53 案，修正前 48 PASS／**1 FAIL**／4 PARTIAL。FAIL 是「5,000 筆下 UI 不卡死」：開面板 16.2 秒超過 15 秒門檻，重跑兩次 14.4、17.9 秒，穩定重現。同機用改版前 commit `9fceb99`（v1.11.1）跑同一 suite 三次：8.4／9.8／11.3 秒，確認是 v1.12.0 的退步（同期搜尋反而從約 5 秒變約 2 秒）。

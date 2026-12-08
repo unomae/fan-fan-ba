@@ -182,6 +182,7 @@
           Dom.ffbEl('span', { 'aria-hidden': 'true' }, '工具列')
         ]);
         const pinNote = !action.enabled && Dom.ffbEl('span', { class: 'action-pin-note' }, '停用中，不會出現在工具列');
+        const modelNote = action.retiredModel && buildRetiredModelNote(action);
 
         const buttons = action.builtin
           ? [Dom.ffbEl('button', { class: 'btn-test', type: 'button', dataset: { act: 'template' } }, '以此為範本')]
@@ -199,7 +200,7 @@
         const badgeKind = action.builtin ? ACTION_FEATURE_BADGES[action.id] : null;
         const badgeId = badgeKind ? `action-${action.id}` : null;
         return Dom.ffbEl('li', {
-          class: `action-row${action.enabled ? '' : ' is-disabled'}`,
+          class: `action-row${action.enabled ? '' : ' is-disabled'}${modelNote ? ' has-model-note' : ''}`,
           dataset: { id: action.id, featureItem: badgeId }
         }, [
           enabled,
@@ -212,12 +213,40 @@
             }, '內建'),
             badgeKind && ctx.navigation.buildFeatureBadge(badgeId, badgeKind)
           ]),
-          pin, pinNote, up, down, ...buttons
+          pin, pinNote, up, down, ...buttons, modelNote
         ]);
       }));
       renderPinnedCount();
       renderFeatureActionModelRows();
       ctx.navigation.applyFeatureBadges();
+    }
+
+    // 模型下架被自動改回主模型時的提示；改選別的模型會自動消失，想維持主模型就按「知道了」
+    function buildRetiredModelNote(action) {
+      const ok = Dom.ffbEl('button', {
+        class: 'btn-test', type: 'button', 'aria-label': `知道了，「${action.name}」維持用主模型`
+      }, '知道了');
+      ok.addEventListener('click', () => dismissRetiredModel(action.id));
+      return Dom.ffbEl('p', { class: 'action-model-note', role: 'note' }, [
+        Dom.ffbEl('span', null,
+          `原本指定的模型「${action.retiredModel}」已不在支援清單，現在改用主模型。要換別的模型請到「各功能使用的模型」或按「編輯」重選。`),
+        ok
+      ]);
+    }
+
+    async function dismissRetiredModel(id) {
+      const latest = await CustomActions.loadActionList();
+      const target = latest.find(action => action.id === id);
+      if (!target?.retiredModel) {
+        replaceActionListState(latest);
+        return;
+      }
+      const list = latest.map(action => {
+        if (action.id !== id) return action;
+        const { retiredModel, ...rest } = action;
+        return rest;
+      });
+      await persistActionList(list, `✓「${target.name}」維持用主模型`);
     }
 
     function builtinIconName(id) {
@@ -340,8 +369,9 @@
     }
 
     function duplicateCustomAction(action) {
+      const { retiredModel, ...source } = action;
       return {
-        ...action,
+        ...source,
         id: generateCustomActionId(),
         name: `${action.name}（副本）`.slice(0, 40),
         pinned: false,
