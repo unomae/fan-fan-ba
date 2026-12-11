@@ -24,7 +24,8 @@
   - **目的**：補上自動測試無法代替的真實情境。
   - **現況**：2026-11-20 Claude 用模擬 provider、本機 Excel 與臨時 Obsidian 測試 vault 補驗，Tier 3 18/19、Tier 4 28/31（全表 71/78）。11-24 KAKA 裁決中日文生字要抓，改版後 Tier 3 補齊 19/19（全表 72/78，見 `CHANGELOG.md`）。剩 3 格都要 KAKA；其中 Cloud Sync 11-24 歸到「上架時再開」，這裡只追譯文語境與存入 Obsidian 後切回原分頁。補驗時發現的 Alt+T 疑點已於同日修掉（見 `CHANGELOG.md`）。
   - **接續**：
-    - **§4 譯文合不合上下文**：需真模型；已確認請求帶前後段。
+    - **§4 譯文合不合上下文**：需 LLM provider（如 Groq）配真 key；內建翻譯不收前後文，用它驗不出來（12-12 查證）。已確認 LLM 請求帶前後段。
+    - **第 7 項內建模型長文**：12-08 逾時修法未驗；12-12 Mac Chrome for Testing 的語言偵測模型 `unavailable`，驗不到，只能日常 Chrome 人工跑（見 `MANUAL-QA.md`〈第 3、7 項補驗〉）。
     - **§2 存入 Obsidian 後切回原分頁**：擴充送出的 URI 已確認 Obsidian 寫得進去；Chrome 把 `obsidian://` 交給系統、再切回原分頁，只能在日常 Chrome 實際按一次「開啟 Obsidian」確認。
     - **Alt+T 後的 popup 按鈕**（`a986292`）：11-25 已在 Chrome for Testing 158 操作真 popup，單段成功後按「翻譯這一頁」會翻其他段落；固定回應與真模型的結果見 `MANUAL-QA.md`〈第 3、7 項補驗〉。
     - 全過才搬 `CHANGELOG.md`；證據等級與每格結果見 `MANUAL-QA.md`〈2026-11-20 Tier 3／4 補驗〉。
