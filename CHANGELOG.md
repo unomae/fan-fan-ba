@@ -3,6 +3,15 @@
 > 已結案的工作紀錄，新的在上。`PLAN.md` 只放「現在與下一步」，完成項搬來這裡。
 > 更早的歷史脈絡在 `MANUAL-QA.md`、`project-overview.html`、`TESTING.md` 與 git 歷史。
 
+## 2026-12-12 — 內建翻譯沒有語言偵測模型時改顯示中文說明
+
+- **起因**：12-12 Mac Chrome for Testing 1223 重驗第 7 項時，`LanguageDetector.availability()` 回 `unavailable`，擴充仍照樣建立偵測器，每段都顯示英文「Model not available」加「重試此段」，重試不會好，也沒提示改用雲端模型。
+- **修法**（`background.js` `detectBuiltinSourceLanguage`）：`unavailable` 時不建立偵測器，直接回「此瀏覽器目前沒有內建語言偵測模型，重試也無法翻譯，請改用雲端模型」；偵測器建立失敗（`availability()` 說可用但 `create()` 仍丟錯）也包成中文並保留原因。「重試此段」按鈕照舊顯示（renderer 對所有錯誤一律提供），這次沒改。
+
+**驗證**：Jest 60 suites／1112 tests 全過、0 skip（macOS）。新增 2 條測試（`tests/background.test.js`），換回舊程式剛好這 2 條紅，還原後全綠。
+**實機**：重打包 `dist/pkg` 後，同一台 Chrome for Testing 1223＋全新 profile 跑 W3C 全文，6 段在 3 秒內全顯示上述中文說明（偵測模型仍 `unavailable`）。
+**未涵蓋**：「重試此段」按鈕仍在，與「重試也無法翻譯」字面矛盾；要不要對這類錯誤隱藏按鈕待 KAKA 決定。
+
 ## 2026-12-08 — 自訂動作的模型被換掉時加提示
 
 - **KAKA 12-08 裁決要提示**（原 PLAN〈整版 review 遺留〉「模型下架後，自訂動作的模型默默改成跟隨主模型」）。提示放設定頁「自訂動作」清單，結果卡不提示。

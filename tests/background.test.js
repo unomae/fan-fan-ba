@@ -698,6 +698,29 @@ describe('Background module', () => {
         expect(detector.createCalls).toBe(1);
       });
 
+      // 2026-12-12 Mac CfT 1223 實測：偵測模型 unavailable 時每段都回英文「Model not available」＋沒用的重試
+      it('偵測模型 unavailable：不建立偵測器，直接回中文並請改用雲端模型', async () => {
+        let createCalls = 0;
+        global.LanguageDetector = {
+          availability: async () => 'unavailable',
+          create: async () => { createCalls++; throw new Error('Model not available'); }
+        };
+        mockTranslator();
+        await expect(handleBuiltinTranslateRequest(batchRequest([{ id: 1, text: 'alpha' }])))
+          .rejects.toThrow('此瀏覽器目前沒有內建語言偵測模型，重試也無法翻譯，請改用雲端模型');
+        expect(createCalls).toBe(0);
+      });
+
+      it('偵測器建立失敗：訊息包成中文，保留原因', async () => {
+        global.LanguageDetector = {
+          availability: async () => 'available',
+          create: async () => { throw new Error('Model not available'); }
+        };
+        mockTranslator();
+        await expect(handleBuiltinTranslateRequest(batchRequest([{ id: 1, text: 'alpha' }])))
+          .rejects.toThrow('瀏覽器內建語言偵測無法啟用，請改用雲端模型：Model not available');
+      });
+
       it('translate() 出錯：訊息包成中文，保留原因', async () => {
         mockDetector('en', 0.99);
         const translator = controllableTranslator({

@@ -814,9 +814,22 @@ async function detectBuiltinSourceLanguage(text, signal, onDownloadStart) {
   if (typeof self.LanguageDetector === 'undefined') {
     throw new Error('此瀏覽器不支援內建語言偵測，請改用雲端模型');
   }
+  const availability = await getBuiltinDetectorAvailability();
+  // 2026-12-12 實測：瀏覽器沒有偵測模型（unavailable）時照樣 create 只會拿到英文「Model not available」，
+  // 重試也不會好，直接回中文說明請使用者改用雲端模型
+  if (availability === 'unavailable') {
+    throw new Error('此瀏覽器目前沒有內建語言偵測模型，重試也無法翻譯，請改用雲端模型');
+  }
   // 偵測模型還沒就緒：先通知串流端把逾時換成下載用的長度，再等建立
-  if (onDownloadStart && await getBuiltinDetectorAvailability() !== 'available') onDownloadStart();
-  const detector = await waitWithSignal(getSharedLanguageDetector(), signal);
+  if (onDownloadStart && availability !== 'available') onDownloadStart();
+  let detector;
+  try {
+    detector = await waitWithSignal(getSharedLanguageDetector(), signal);
+  } catch (err) {
+    if (err?.name === 'AbortError') throw err;
+    // availability() 不是承諾，建立仍可能失敗：包成中文、保留原因
+    throw new Error(`瀏覽器內建語言偵測無法啟用，請改用雲端模型：${err?.message || err}`);
+  }
   const results = await detector.detect(text, { signal });
   const top = Array.isArray(results) ? results[0] : null;
   if (!top || !top.detectedLanguage || top.detectedLanguage === 'und'
