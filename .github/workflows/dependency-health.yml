@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - name: Review dependency metadata
@@ -58,7 +58,21 @@ jobs:
               ["git", "ls-files", "-z"]).split(b"\0") if p}
           packages = collections.defaultdict(set)
           stats = dict(locks=0, unlocked=0, actions=0, images=0, cdn=0, excluded=0)
+          stats.update(bundled=0, examples=0, templates=0, withdrawn=0)
           missing_pins = set()
+          public = "https://registry.npmjs.org/"
+
+          def external(path, url):
+              # 歷史範例僅列數量，可重用模板仍需追蹤。
+              parts = path.parts
+              if ({"prototypes", "evidence", "archive", "examples"} & set(parts)
+                      or path.name.startswith("example-") or path.name == "styleguide.html"
+                      or ("diagram-design" in parts and path.name in {"icons.html", "index.html"})):
+                  stats["examples"] += 1
+                  return
+              kind = "templates" if parts[:2] == ("000_Agent", "skills") else "cdn"
+              stats[kind] += 1
+              missing_pins.add(kind + ":" + url)
 
 
           def add(eco, name, version):
@@ -81,12 +95,18 @@ jobs:
                   stats["unlocked"] += 1
               if name == "package-lock.json":
                   stats["locks"] += 1
-                  for key, pkg in json.loads(path.read_bytes())["packages"].items():
+                  entries = json.loads(path.read_bytes())["packages"]
+                  for key, pkg in entries.items():
                       if not key:
                           continue
-                      if not pkg.get("resolved", "").startswith("https://registry.npmjs.org/"):
-                          stats["excluded"] += 1
-                          continue
+                      if not pkg.get("resolved", "").startswith(public):
+                          parent = entries.get(key.rpartition("/node_modules/")[0], {})
+                          if (pkg.get("inBundle") and parent.get("resolved", "").startswith(public)
+                                  and parent.get("integrity", "").startswith("sha512-") and pkg.get("version")):
+                              stats["bundled"] += 1
+                          else:
+                              stats["excluded"] += 1
+                              continue
                       add("npm", pkg.get("name", key.split("node_modules/")[-1]), pkg["version"])
               elif name == "uv.lock":
                   stats["locks"] += 1
@@ -119,11 +139,20 @@ jobs:
                   for tag in re.findall(r"<(?:script|link)\b[^>]*>", path.read_text(errors="replace"), re.I):
                       link = re.search(r"""(?:src|href)\s*=\s*["'](https?://[^"']+)""", tag, re.I)
                       if link and "integrity=" not in tag.lower() and ("stylesheet" in tag.lower() or tag.lower().startswith("<script")):
-                          stats["cdn"] += 1
-                          missing_pins.add(link[1])
+                          external(path, link[1])
+              if path.suffix.lower() in (".css", ".scss", ".html", ".htm", ".js", ".mjs", ".ts", ".tsx", ".jsx"):
+                  source = path.read_text(errors="replace")
+                  for url in re.findall(r"""@import\s+(?:url\(\s*)?['"]?(https?://[^'"\s)]+)""", source, re.I):
+                      external(path, url)
+                  if path.suffix.lower() not in (".css", ".scss", ".html", ".htm"):
+                      for url in re.findall(r"""(?:\b(?:src|href|link)\s*[:=]|import\()\s*['"\x60](https?://[^'"\x60\s]+)""", source):
+                          if (url.startswith("https://fonts.googleapis.com/") or
+                                  urllib.parse.urlsplit(url).path.lower().endswith((".css", ".js", ".mjs"))):
+                              external(path, url)
 
           # 週檢及依賴變更時只比對 GitHub 已公開的公告。公告以編號去重，不執行漏洞測試。
           advisories = set()
+          withdrawn = set()
           if full:
               for eco, versions in packages.items():
                   ordered = sorted(versions)
@@ -137,12 +166,14 @@ jobs:
                               items = json.load(response)
                           if not isinstance(items, list):
                               raise ValueError("公告查詢格式異常")
-                          advisories.update(item["ghsa_id"] for item in items)
+                          for item in items:
+                              bucket = withdrawn if item["withdrawn_at"] else advisories
+                              bucket.add(item["ghsa_id"])
                           if len(items) < 100:
                               break
                           page += 1
 
-          stats.update(packages=sum(map(len, packages.values())), advisories=len(advisories),
+          stats.update(withdrawn=len(withdrawn), packages=sum(map(len, packages.values())), advisories=len(advisories),
                        mode=os.environ["MODE"], fingerprint=hashlib.sha256(
                            json.dumps(sorted(missing_pins | advisories)).encode()).hexdigest()[:16])
           # 只發佈數量和指紋，不在公開 log 列出私有資訊。
