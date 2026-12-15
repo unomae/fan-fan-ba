@@ -142,6 +142,9 @@ jobs:
                           external(path, link[1])
               if path.suffix.lower() in (".css", ".scss", ".html", ".htm", ".js", ".mjs", ".ts", ".tsx", ".jsx"):
                   source = path.read_text(errors="replace")
+                  # 不把整行 JS 註解裡的示範載入方式當成實際執行。
+                  if path.suffix.lower() in (".js", ".mjs", ".ts", ".tsx", ".jsx"):
+                      source = "\n".join(line for line in source.splitlines() if not line.lstrip().startswith("//"))
                   for url in re.findall(r"""@import\s+(?:url\(\s*)?['"]?(https?://[^'"\s)]+)""", source, re.I):
                       external(path, url)
                   if path.suffix.lower() not in (".css", ".scss", ".html", ".htm"):
