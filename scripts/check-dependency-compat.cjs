@@ -8,6 +8,23 @@ const { createRequire } = require('node:module');
 const { spawnSync } = require('node:child_process');
 const { test } = require('node:test');
 
+// 透過 Istanbul 實際載入的套件，確認覆蓋率工具的同步與非同步篩選一致。
+test('Istanbul excludes ignored files in both glob APIs', async () => {
+  const load = createRequire(require.resolve('babel-plugin-istanbul'));
+  const TestExclude = load('test-exclude');
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'istanbul files '));
+  try {
+    for (const name of ['keep.js', 'ignore.js', 'notes.txt']) {
+      fs.writeFileSync(path.join(cwd, name), '');
+    }
+    const filter = new TestExclude({ cwd, extension: ['.js'], exclude: ['ignore.js'] });
+    assert.deepEqual(filter.globSync(), ['keep.js']);
+    assert.deepEqual(await filter.glob(), ['keep.js']);
+  } finally {
+    fs.rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
 test('Jest expands project globs, preserves module suggestions, and enforces glob coverage thresholds', () => {
   for (const parent of ['jest-config', 'jest-runtime', '@jest/reporters']) {
     const consumer = createRequire(require.resolve(parent));

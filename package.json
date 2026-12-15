@@ -16,6 +16,11 @@
     "playwright-core": "1.65.0"
   },
   "overrides": {
+    "test-exclude": {
+      ".": "8.0.0",
+      "glob": "14.0.7",
+      "minimatch": "11.0.10"
+    },
     "@jest/reporters": {
       "glob": "14.0.7"
     },
