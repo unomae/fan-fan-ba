@@ -3,6 +3,10 @@
 > 已結案的工作紀錄，新的在上。`PLAN.md` 只放「現在與下一步」，完成項搬來這裡。
 > 更早的歷史脈絡在 `MANUAL-QA.md`、`project-overview.html`、`TESTING.md` 與 git 歷史。
 
+## 2026-12-19 — PLAN 第 7 項結案，瀏覽器內建全文翻譯
+
+KAKA 看過雙語畫面，接受譯文品質。Mac 正式版 Chrome 159 全新使用者載入 v1.12.0（`7af9d813a10c`），免金鑰設定重開仍有效。W3C 長文首批 6 段成功，捲動後累計 14 段成功、0 失敗。翻譯途中停止及還原均通過。詳見 `MANUAL-QA.md`〈第 3、7 項補驗〉。本次只驗本機版本，未上架。
+
 ## 2026-12-12 — 內建翻譯沒有語言偵測模型時改顯示中文說明
 
 - **起因**：12-12 Mac Chrome for Testing 1223 重驗第 7 項時，`LanguageDetector.availability()` 回 `unavailable`，擴充仍照樣建立偵測器，每段都顯示英文「Model not available」加「重試此段」，重試不會好，也沒提示改用雲端模型。
