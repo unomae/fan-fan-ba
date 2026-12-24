@@ -505,6 +505,16 @@ describe('floating vocabulary panel', () => {
     expect(rows()).toBe(200);
     expect(more().textContent).toBe('再顯示 200 筆（還有 250 筆）');
 
+    // 瀏覽器跟著 Tab 捲動時，不得提前移除剛取得焦點的按鈕
+    const trigger = more();
+    list.querySelectorAll('.g-vocab-panel-item button')[0].dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    trigger.focus();
+    list.dispatchEvent(new Event('scroll'));
+    expect(document.activeElement).toBe(trigger);
+    expect(rows()).toBe(200);
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+
     // 按鈕：補一批，焦點落在新出現的第一列
     more().click();
     expect(rows()).toBe(400);

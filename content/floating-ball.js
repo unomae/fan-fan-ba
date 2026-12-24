@@ -649,8 +649,15 @@ function renderFloatingVocabularyPanel(body, initialItems, options = {}) {
     }
   };
 
+  // Tab 會讓瀏覽器自動捲到焦點。此時保留「再顯示」，避免使用者按 Enter 前按鈕就被換掉。
+  let tabbing = false;
+  listEl.addEventListener('keydown', e => { tabbing = e.key === 'Tab'; });
+  for (const type of ['wheel', 'pointerdown', 'touchstart']) {
+    listEl.addEventListener(type, () => { tabbing = false; }, { passive: true });
+  }
   listEl.addEventListener('scroll', () => {
     if (renderedCount >= visibleItems.length) return;
+    if (tabbing && listEl.contains(document.activeElement)) return;
     if (listEl.scrollTop + listEl.clientHeight >= listEl.scrollHeight - VOCAB_PANEL_PREFETCH_PX) appendRows(VOCAB_PANEL_BATCH);
   }, { passive: true });
 
