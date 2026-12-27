@@ -440,7 +440,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
 
     @media (max-width: 980px) {
-      .shell { grid-template-columns: 1fr; }
+      .shell { grid-template-columns: minmax(0, 1fr); }
       aside {
         position: static;
         height: auto;
@@ -448,11 +448,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         border-bottom: 1px solid var(--line);
       }
       nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      main { padding: 22px 16px 44px; }
+      main { padding: 22px 14px 44px; overflow-wrap: anywhere; }
       .grid,
       .grid.two,
-      .flow { grid-template-columns: 1fr; }
-      .phase { grid-template-columns: 1fr; }
+      .flow,
+      .phase { grid-template-columns: minmax(0, 1fr); }
       h1 { font-size: 28px; }
     }
   </style>
@@ -508,6 +508,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           </div>
           <div class="card">
             <h3>現在做到哪裡</h3>
+            <p>2026-12-28 將 Jest 測試環境的 <code>parse5</code> 固定為 8.1.1，修正 GHSA-wp8c-jm64-5g84。Mac 乾淨安裝及原工作區各跑完 60 套 Jest，1,112 項全過，無跳過。擴充功能的打包內容不含此套件。</p>
             <p>2026-12-25 Mac 本機驗證 v1.12.0（build <code>05ae7035eb18</code>）。單字本用 Tab 移到「再顯示」時會保留焦點，按 Enter 後從第 201 筆接續。Jest 60 套共 1,112 項全過。實際使用手感與日常資料仍待人工驗收。</p>
             <p>本機 package.json／manifest.json 都是 v1.12.0；線上版本尚未核對。2026-12-08 Windows 實跑：Jest 57 suites／1033 tests 全過（含當天加的「自訂動作模型被換掉提示」），全量 e2e 53 案 49 PASS／0 FAIL／4 PARTIAL（當天修掉 5,000 筆開單字本面板的退步，見 CHANGELOG）；下方功能說明與「里程碑」段的歷史測試數（246／249／273）是當時紀錄，未於本輪重驗。當前驗收需對照 MANUAL-QA.md 與實際候選包。</p>
           </div>
