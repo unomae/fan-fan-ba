@@ -91,7 +91,7 @@ function createFloatingBall() {
   el.querySelector('[data-action="library"]').addEventListener('click', e => {
     e.stopPropagation();
     el.classList.remove('ffb-menu-open');
-    showFloatingLibraryPanel();
+    showFloatingLibraryPanel(undefined, e.detail === 0);
   });
   el.querySelector('[data-action="vocab-highlight"]').addEventListener('click', async e => {
     e.stopPropagation();
@@ -347,7 +347,7 @@ const FLOATING_VOCABULARY_LOAD_ERROR = '單字資料暫時無法讀取（資料�
 
 // 懸浮球「收藏 / 紀錄」的進入點。requestedTab 省略時：有到期單字開「複習」，否則開「單字本」。
 // 分頁列同步畫出來（卡片先顯示），單字本讀回來後再補內容；讀取中使用者先點了別的分頁就不再自動切換。
-async function showFloatingLibraryPanel(requestedTab) {
+async function showFloatingLibraryPanel(requestedTab, fromKeyboard = false) {
   if (!resultCard || !document.body.contains(resultCard)) resultCard = createResultCard();
   setResultCardPanelMode(true);
   userDragged = true;
@@ -381,6 +381,15 @@ async function showFloatingLibraryPanel(requestedTab) {
   selectFloatingLibraryTab(library, library.tab);
   card.classList.add('g-show');
   positionResultCardNearFloatingBall();
+  const focusSelected = () => library.root.querySelector('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+  if (fromKeyboard) focusSelected();
+  library.root.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    if (event.target.type === 'search') return;
+    event.preventDefault();
+    event.stopPropagation();
+    hideResultCard();
+  });
 
   try {
     library.items = typeof listVocabularyItems === 'function' ? await listVocabularyItems() : [];
@@ -398,7 +407,9 @@ async function showFloatingLibraryPanel(requestedTab) {
   if (!library.tabChosen && summary?.due > 0) {
     library.tab = 'review';
   }
+  const onTab = library.root.querySelector('[role="tablist"]').contains(document.activeElement);
   if (library.tab !== 'history') selectFloatingLibraryTab(library, library.tab);
+  if (onTab) focusSelected();
   await library.pending;
   if (library.root.isConnected) refitFloatingLibraryPanel();
 }

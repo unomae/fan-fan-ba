@@ -322,9 +322,10 @@ describe('別處改了術語表', () => {
     expect(rowValues()[1]).toEqual(['MOQ', '最低訂購量', '']);
     expect($('glossaryStatus').textContent).toContain('術語表已在其他分頁更新');
 
+    $('targetLanguage').value = 'ja';
     await clickSave();
     expect(store.glossary).toEqual(fromOtherTab);
-    expect(chrome.storage.sync.set).toHaveBeenCalled();
+    expect(chrome.storage.sync.set).toHaveBeenCalledWith({ targetLanguage: 'ja' });
     expect($('status').textContent).toContain('術語表已在其他分頁修改，這頁的術語表沒有存');
   });
 

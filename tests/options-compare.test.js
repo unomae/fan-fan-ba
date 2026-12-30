@@ -194,3 +194,33 @@ describe('background 接受比較的請求', () => {
     expect(validateAIRequest({ action: 'translate', selectedText: 'hi', modelOverride: BUILTIN, pageTranslation: true }).modelOverride).toBe(BUILTIN);
   });
 });
+
+it('從總覽進入比較也會重讀金鑰', async () => {
+  const local = {};
+  await loadOptions({ local });
+  expect(listedIds()).toEqual([BUILTIN]);
+  local.groqApiKey = 'gsk_dummy';
+  document.querySelector('.overview-row[data-go-panel="compare"]').click();
+  await flush();
+  expect(listedIds()).toContain(GROQ);
+});
+
+it('改原文後重送，前次請求不能解鎖新請求或寫回舊譯文', async () => {
+  await loadOptions();
+  const a = deferred(), b = deferred();
+  chrome.runtime.sendMessage.mockReturnValueOnce(a.promise).mockReturnValueOnce(b.promise);
+  check(BUILTIN);
+  $('compareText').value = 'A';
+  const first = options.runModelCompare();
+  $('compareText').value = 'B';
+  $('compareText').dispatchEvent(new Event('input', { bubbles: true }));
+  expect(card(BUILTIN)).toBeNull();
+  const second = options.runModelCompare();
+  a.resolve({ result: '舊譯文' });
+  await first;
+  expect($('btnRunCompare').disabled).toBe(true);
+  expect($('compareResults').textContent).not.toContain('舊譯文');
+  b.resolve({ result: '新譯文' });
+  await second;
+  expect(card(BUILTIN).querySelector('.compare-output').textContent).toBe('新譯文');
+});

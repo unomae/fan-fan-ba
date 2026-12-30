@@ -8,6 +8,19 @@
     const { ModelRegistry, Storage, Dom } = ctx;
     const { $ } = ctx.shared;
     let compareRunning = false;
+    let revision = 0;
+    let listRevision = 0;
+    let loadingModels = false;
+
+    // 輸入變動即撤掉舊卡片，允許重新送出；遲到的回應不能改寫新結果。
+    function invalidateComparison() {
+      revision++;
+      compareRunning = false;
+      if (!$('compareResults')) return;
+      $('btnRunCompare').disabled = loadingModels;
+      Dom.ffbClear($('compareResults'));
+      setCompareStatus('');
+    }
 
     function setCompareStatus(message) {
       if ($('compareStatus')) $('compareStatus').textContent = message;
@@ -32,13 +45,27 @@
     async function renderCompareModels() {
       const list = $('compareModelList');
       if (!list) return [];
+      const request = ++listRevision;
+      loadingModels = true;
+      if (!list.childElementCount) setCompareStatus('');
+      $('btnRunCompare').disabled = true;
       let models = [];
       try {
         models = await loadCompareModels();
       } catch (error) {
-        console.warn('[翻翻吧] 讀取可比較的模型失敗', error);
+        if (request !== listRevision) return [];
+        loadingModels = false;
+        invalidateComparison();
+        Dom.ffbClear(list);
+        $('compareModelEmpty').hidden = true;
+        setCompareStatus('模型清單讀取失敗，請重新進入模型比較。');
+        return [];
       }
+      if (request !== listRevision) return [];
+      loadingModels = false;
+      $('btnRunCompare').disabled = compareRunning;
       const checked = new Set([...list.querySelectorAll('input:checked')].map(input => input.value));
+      if ([...checked].some(id => !models.some(model => model.id === id))) invalidateComparison();
       Dom.ffbClear(list).append(...models.map(model => {
         const input = Dom.ffbEl('input', { type: 'checkbox', name: 'compareModel', value: model.id });
         input.checked = checked.has(model.id);
@@ -96,7 +123,9 @@
     }
 
     async function runModelCompare() {
-      if (compareRunning) return null;
+      if (compareRunning || loadingModels) return null;
+      const request = ++revision;
+      Dom.ffbClear($('compareResults'));
       const text = $('compareText').value.trim();
       const modelIds = [...$('compareModelList').querySelectorAll('input:checked')].map(input => input.value);
       if (!text) {
@@ -123,32 +152,41 @@
       try {
         const outcomes = await Promise.all(modelIds.map((modelId, index) =>
           compareOneModel(modelId, text, targetLanguage).then(outcome => {
-            fillCompareCard(cards[index], outcome);
+            if (revision === request) fillCompareCard(cards[index], outcome);
             return outcome;
           })
         ));
+        if (revision !== request) return null;
         const failed = outcomes.filter(outcome => outcome.error).length;
         setCompareStatus(failed
           ? `完成：${outcomes.length - failed} 個成功、${failed} 個失敗。`
           : `完成：${outcomes.length} 個模型都有結果。`);
         return outcomes;
       } finally {
-        compareRunning = false;
-        $('btnRunCompare').disabled = false;
+        if (revision === request) {
+          compareRunning = false;
+          $('btnRunCompare').disabled = loadingModels;
+        }
       }
     }
 
     function initModelCompare() {
       if (!$('compareForm')) return undefined;
+      $('compareForm').addEventListener('input', invalidateComparison);
+      $('compareForm').addEventListener('change', event => {
+        if (event.target.type === 'checkbox') invalidateComparison();
+      });
+      $('targetLanguage')?.addEventListener('change', invalidateComparison);
       $('compareForm').addEventListener('submit', event => {
         event.preventDefault();
         runModelCompare();
       });
-      document.querySelector('.settings-tab[data-panel="compare"]')?.addEventListener('click', () => renderCompareModels());
-      return renderCompareModels();
+      // 總覽、搜尋、側欄與網址都由 activateSettingsPanel 統一刷新。
+      if (!listRevision) return renderCompareModels();
     }
 
     return {
+      invalidateComparison,
       initModelCompare,
       renderCompareModels,
       runModelCompare

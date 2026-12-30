@@ -316,6 +316,23 @@ describe('Popup module', () => {
       expect(list().querySelector('[aria-checked="true"]')).not.toBeNull();
     });
 
+    it('方向鍵切換且清單只留一個 Tab 停靠點，Esc 回到更換', async () => {
+      global.popupModule.renderModels(global.popupModule.MODELS[0].id);
+      global.popupModule.setModelListExpanded(true);
+      const first = list().querySelector('[aria-checked="true"]');
+      first.focus();
+      first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      await flush();
+      const next = list().querySelector('[aria-checked="true"]');
+      expect(next).not.toBe(first);
+      expect([...list().querySelectorAll('[tabindex="0"]')]).toEqual([next]);
+      expect(document.activeElement).toBe(next);
+      expect(list().hidden).toBe(false);
+      next.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(document.activeElement).toBe(toggle());
+      expect(list().hidden).toBe(true);
+    });
+
     it('選完自動收起，名稱跟著更新', async () => {
       global.popupModule.renderModels('groq:openai/gpt-oss-120b');
       toggle().click();

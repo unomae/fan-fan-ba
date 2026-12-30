@@ -1,6 +1,7 @@
 // welcome.js — Onboarding 頁面互動邏輯
 'use strict';
 
+const ModelRegistry = globalThis.FanFanBaModels || require('./models');
 const Storage = globalThis.FanFanBaStorage || require('./storage');
 const Shortcuts = globalThis.FanFanBaShortcuts || require('./shortcuts');
 
@@ -48,7 +49,7 @@ async function writeManualState(state) {
 /**
  * 算出三個 step 的完成狀態。
  *
- * step 1／2 自動偵測：API Key 有沒有設、有沒有真的用過一次，都有現成的真實來源
+ * step 1／2 自動偵測：預設模型是否已填好對應設定、有沒有真的用過一次，都有現成的真實來源
  * （secrets 與 diagnostics 計數），問使用者反而不準。
  *
  * step 3 沒有對應計數器（diagnostics 只記 translate／explain／optimize／pageTranslations，
@@ -56,18 +57,20 @@ async function writeManualState(state) {
  * 當代理指標，但那要向 background 要整份單字本，為一個提示性的勾不划算。
  */
 async function computeStepStates() {
-  const [secrets, diagnostics, manual] = await Promise.all([
+  const [secrets, diagnostics, manual, settings] = await Promise.all([
     Storage.getSecrets({ apiKey: '', groqApiKey: '', openrouterApiKey: '', customApiKey: '' }),
     Storage.getDiagnostics(),
-    readManualState()
+    readManualState(),
+    chrome.storage.sync.get(['model', 'customApiBase', 'customModelName'])
   ]);
 
-  const hasAnyKey = ['apiKey', 'groqApiKey', 'openrouterApiKey', 'customApiKey'].some(key => secrets?.[key]);
+  const model = ModelRegistry.getModel(ModelRegistry.normalizeModel(settings.model));
+  const ready = ModelRegistry.isModelConfigured(model, secrets, settings);
   const actions = diagnostics?.actions || {};
   const usedOnce = Number(actions.translate || 0) + Number(actions.explain || 0)
     + Number(actions.optimize || 0) + Number(diagnostics?.pageTranslations || 0) > 0;
 
-  return { apikey: hasAnyKey, firstuse: usedOnce, obsidian: manual.obsidianDone };
+  return { apikey: ready, firstuse: usedOnce, obsidian: manual.obsidianDone };
 }
 
 function renderStepStates(states) {

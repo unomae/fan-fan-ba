@@ -141,7 +141,7 @@
     /* 目前所在位置：淡綠底，不加左側色條 */
     .settings-home[aria-current],
     .settings-tab[aria-current] {
-      color: var(--accent-text);
+      color: var(--accent-on-soft);
       background: var(--accent-soft);
       border-color: var(--accent-line);
       font-weight: 700;
@@ -218,6 +218,8 @@
     }
 
     .overview-attention li { color: var(--warn-text); background: var(--warn-soft); }
+
+    .overview-attention li > span, .overview-attention li > button { color: var(--warn-on-soft); }
 
     .overview-attention svg {
       flex-shrink: 0;
@@ -342,8 +344,8 @@
     }
 
     .tile-status[hidden] { display: none; }
-    .tile-status[data-kind="ok"] { color: var(--accent-text); background: var(--accent-soft); }
-    .tile-status[data-kind="warn"] { color: var(--warn-text); background: var(--warn-soft); }
+    .tile-status[data-kind="ok"] { color: var(--accent-on-soft); background: var(--accent-soft); }
+    .tile-status[data-kind="warn"] { color: var(--warn-on-soft); background: var(--warn-soft); }
     .tile-status[data-kind="off"] { color: var(--text-muted); background: var(--olive-3); }
 
     .tile-keys {
@@ -468,7 +470,7 @@
       gap: 8px;
     }
 
-    .field.full { grid-column: 1 / -1; }
+    .field.full, .field-note.full { grid-column: 1 / -1; }
     /* .field 的 display: grid 會蓋過 hidden 的預設隱藏（自訂動作編輯器就是 .field） */
     .field[hidden] { display: none; }
 
@@ -568,12 +570,13 @@
     }
 
     .key-state:empty { display: none; }
-    label .key-state[data-state="in-use"], .key-state[data-state="in-use"] { color: var(--accent-text); background: var(--accent-soft); }
-    label .key-state[data-state="missing"], .key-state[data-state="missing"] { color: var(--warn-text); background: var(--warn-soft); }
+    label .key-state[data-state="in-use"], .key-state[data-state="in-use"] { color: var(--accent-on-soft); background: var(--accent-soft); }
+    label .key-state[data-state="missing"], .key-state[data-state="missing"] { color: var(--warn-on-soft); background: var(--warn-soft); }
     label .key-state[data-state="filled"], .key-state[data-state="filled"] { color: var(--text-muted); background: var(--olive-3); }
     label .key-state[data-state="empty"], .key-state[data-state="empty"] { padding: 0; }
 
     .cloud-status-list {
+      overflow-wrap: anywhere;
       display: grid;
       gap: 4px;
       padding: 12px;
@@ -902,7 +905,7 @@
       backdrop-filter: blur(8px);
     }
 
-    .btn-row[hidden] { display: none; }
+    .btn-row[hidden], #btnTest[hidden] { display: none; }
     /* 沒有儲存鈕、也沒有狀態訊息時整列收起，不留一條空白 */
     .settings-actions:has(> .btn-row[hidden]):not(:has(#status.ok, #status.err, #status.info)) { display: none; }
 
@@ -1145,10 +1148,12 @@
     .glossary-table td { padding: 4px; vertical-align: middle; }
     .glossary-table td:last-child { width: 1%; white-space: nowrap; }
     .glossary-table input { width: 100%; }
+    .glossary-caption { display: none; }
     .glossary-table .is-invalid input { border-color: var(--danger-text); }
     .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     @media (max-width: 640px) {
       .glossary-table thead { display: none; }
+      .glossary-caption { display: block; margin-bottom: 4px; }
       .glossary-table tr { display: grid; grid-template-columns: 1fr 1fr auto; gap: 4px; padding: 8px 0; border-bottom: var(--hairline) solid var(--line); }
       .glossary-table td:nth-child(3) { grid-column: 1 / 3; grid-row: 2; }
     }
@@ -1605,7 +1610,7 @@
               <input type="text" id="obsidianDefaultFolder" placeholder="例如：30_Knowledge/my-notes/languages/vocabulary" autocomplete="off" spellcheck="false">
             </div>
 
-            <p class="field-note field full">需要安裝 <a href="https://github.com/Vinzent03/obsidian-advanced-uri" target="_blank">Advanced URI 插件</a>，每週存成 <code>資料夾/YYYY-W##.md</code>。</p>
+            <p class="field-note full">需要安裝 <a href="https://github.com/Vinzent03/obsidian-advanced-uri" target="_blank">Advanced URI 插件</a>，每週存成 <code>資料夾/YYYY-W##.md</code>。</p>
           </div>
         </section>
 

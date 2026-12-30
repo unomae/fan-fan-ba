@@ -191,6 +191,8 @@ describe('floating library panel', () => {
     await settleLibrary();
 
     expect(selectedTab()).toBe('review');
+    expect(document.activeElement.id).toBe('ffb-library-tab-review');
+    expect(document.querySelector('.g-review-card').textContent).not.toContain('false');
     expect(document.querySelector('.g-rc-tag').textContent).toBe('複習');
     expect(document.querySelector('.g-review-card .g-review-word').textContent).toBe('due');
   });

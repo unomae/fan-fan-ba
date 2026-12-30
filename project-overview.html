@@ -508,6 +508,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           </div>
           <div class="card">
             <h3>現在做到哪裡</h3>
+            <p>2026-12-30 介面修復複驗（build <code>98d8df73d9a6</code>）。先驗過 P0、P1 共 7 項，再修其餘 13 項。舊設定頁只會寫入改過的欄位，遇到衝突保留草稿。原文或金鑰變更後，舊結果不再顯示。最終版隔離 Chrome 重播 20 項、Jest 1,122 項、介面 E2E 18 案全過。日常 Chrome、窄版原生選單與旁白仍待人驗，尚未發布。<a href="MANUAL-QA.md">複驗紀錄</a></p>
             <p>2026-12-30 Mac 重驗 v1.12.0（build <code>05ae7035eb18</code>）。Jest 60 套、1,112 項全過。全量 e2e 50 通過、0 失敗、3 部分驗證。另測移除重裝後 3 筆單字逐欄還原，YouTube 選單按 1–9 沒有跳轉。日常介面待確認，真實模型與 Google 同步另驗。<a href="MANUAL-QA.md">驗收紀錄</a></p>
             <p>2026-12-28 將 Jest 測試環境的 <code>parse5</code> 固定為 8.1.1，修正 GHSA-wp8c-jm64-5g84。Mac 乾淨安裝及原工作區各跑完 60 套 Jest，1,112 項全過，無跳過。擴充功能的打包內容不含此套件。</p>
             <p>2026-12-25 Mac 本機驗證 v1.12.0（build <code>05ae7035eb18</code>）。單字本用 Tab 移到「再顯示」時會保留焦點，按 Enter 後從第 201 筆接續。Jest 60 套共 1,112 項全過。實際使用手感與日常資料仍待人工驗收。</p>

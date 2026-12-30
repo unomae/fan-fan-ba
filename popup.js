@@ -55,6 +55,9 @@ function renderModels(currentId) {
     item.className = 'model-item' + (m.id === currentId ? ' active' : '');
     // radiogroup 語意：鍵盤／螢幕閱讀器使用者也要能切換模型（review 2026-08-26）
     item.setAttribute('role', 'radio');
+    item.tabIndex = m.id === currentId ? 0 : -1;
+    item.dataset.model = m.id;
+    item.addEventListener('keydown', moveModelSelection);
     item.setAttribute('aria-checked', m.id === currentId ? 'true' : 'false');
 
     item.innerHTML = `
@@ -72,6 +75,7 @@ function renderModels(currentId) {
     list.appendChild(item);
   });
 
+  if (!list.querySelector('[tabindex="0"]') && list.firstElementChild) list.firstElementChild.tabIndex = 0;
   renderCurrentModelName(currentId);
   scrollActiveModelIntoView(list);
 }
@@ -123,17 +127,40 @@ function fitModelListHeight() {
 
 // ── 切換模型 ──────────────────────────────────────────
 // 選中狀態本身就是回饋，不另外跳「已切換」；選完收起清單並更新收合列的名稱
-function selectModel(id, clickedItem) {
+function moveModelSelection(event) {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    setModelListExpanded(false);
+    return;
+  }
+  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+  if (!step) return;
+  event.preventDefault();
+  const items = [...event.currentTarget.parentElement.children];
+  const next = items[(items.indexOf(event.currentTarget) + step + items.length) % items.length];
+  next.focus();
+  selectModel(next.dataset.model, next, true);
+}
+
+let selectionRevision = 0;
+function selectModel(id, clickedItem, keepOpen = false) {
+  const revision = ++selectionRevision;
   chrome.storage.sync.set({ model: id }, async () => {
+    if (revision !== selectionRevision) return;
     document.querySelectorAll('.model-item').forEach(el => {
+      el.tabIndex = -1;
       el.classList.remove('active');
       el.setAttribute('aria-checked', 'false');
     });
+    clickedItem.tabIndex = 0;
     clickedItem.classList.add('active');
     clickedItem.setAttribute('aria-checked', 'true');
     renderCurrentModelName(id);
-    setModelListExpanded(false);
-    renderKeyAlert(id, await Storage.getSecrets(getKeyDefaults()));
+    if (!keepOpen) setModelListExpanded(false);
+    const secrets = await Storage.getSecrets(getKeyDefaults());
+    if (revision !== selectionRevision) return;
+    renderKeyAlert(id, secrets);
     void refreshPopupPageTranslation();
   });
 }

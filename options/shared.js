@@ -87,6 +87,7 @@
       const el = $('status');
       clearTimeout(statusClearTimer);
       statusClearTimer = null;
+      delete el.dataset.connection;
       el.className = type;
       el.textContent = msg;
       if (type === 'ok') {

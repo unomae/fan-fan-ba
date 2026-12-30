@@ -242,6 +242,14 @@
       font-weight: 700;
     }
 
+    @media (max-width: 480px) {
+      /* 極窄版的浮層對齊整個示意框，保留片語的反白。 */
+      .demo { position: relative; padding: 40px 6px 10px; }
+      .demo-selected { position: static; }
+      .demo-toolbar { top: 5px; bottom: auto; left: 50%; transform: translateX(-50%); }
+      .demo-toolbar span { padding-inline: 4px; }
+    }
+
     .step-content h3 {
       font-size: 13.5px;
       font-weight: 700;
@@ -604,7 +612,7 @@
         <div class="step-num">1</div>
         <div class="step-content">
           <h3>設定 API Key <span class="step-state" data-step-state>檢查中…</span></h3>
-          <p>至少設定一個 API Key 就能開始使用，按「設定金鑰」會直接開到設定頁。</p>
+          <p>選字翻譯會使用預設模型。請填入對應的 API Key，或把預設模型換成已填金鑰的供應商。</p>
           <div class="api-list">
             <div class="api-item featured">
               <div class="api-dot dot-groq"></div>
@@ -652,7 +660,7 @@
           按寶石 💎 按鈕可直接存入 Obsidian 週記。</p>
           <p class="step-prereq"><strong>存入 Obsidian 需要先裝
             <a href="https://obsidian.md/plugins?id=obsidian-advanced-uri" target="_blank" rel="noopener">Advanced URI</a>
-            插件</strong>，並在設定頁填 Vault 名稱。沒裝的話寶石鈕按下去不會寫進筆記。
+            插件</strong>。預設存到目前開啟的 Vault，想指定其他 Vault 再到設定頁填名稱。
             只用翻譯／解釋／優化不需要這個。</p>
           <div class="step-action">
             <button type="button" class="btn-secondary btn-step" id="btnStepObsidian" data-step-action="obsidian">設定 Obsidian</button>
@@ -714,6 +722,7 @@
 
   </div>
 
+  <script src="models.js"></script>
   <script src="storage.js"></script>
   <script src="shortcuts.js"></script>
   <script src="welcome.js"></script>

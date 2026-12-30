@@ -65,6 +65,9 @@
 
     function activateSettingsPanel(panelName, { updateHistory = true } = {}) {
       setSidebarCurrent(panelName);
+      if (panelName === 'compare') ctx.compare.renderCompareModels();
+      if ($('btnTest')) $('btnTest').hidden = panelName !== 'model';
+      if (panelName !== 'model') ctx.core.invalidateTest();
 
       document.querySelectorAll('.settings-panel[data-panel-content]').forEach(panel => {
         panel.hidden = panel.dataset.panelContent !== panelName;
@@ -82,6 +85,7 @@
     function showSettingsOverview({ updateHistory = true, restoreFocus = true } = {}) {
       const from = document.querySelector('.settings-tab.is-active[data-panel]');
       setSidebarCurrent('');
+      ctx.core.invalidateTest();
       if ($('settingsOverview')) $('settingsOverview').hidden = false;
       if ($('settingsDetail')) $('settingsDetail').hidden = true;
       if (updateHistory) setSettingsHash('');
@@ -92,6 +96,7 @@
         ? from
         : document.querySelector(`.overview-row[data-go-panel="${from.dataset.panel}"]`) || from;
       target.focus({ preventScroll: true });
+      target.scrollIntoView?.({ block: 'nearest' });
     }
 
     function routeSettingsFromHash() {
@@ -219,9 +224,9 @@
       const keyDefaults = Object.fromEntries(Object.values(ModelRegistry.PROVIDERS)
         .map(item => item.apiKeyName).filter(Boolean).map(name => [name, '']));
       const [settings, secrets, local, actions, glossary, cloud] = await Promise.all([
-        safe(() => chrome.storage.sync.get(SYNC_SETTING_KEYS), {}),
-        safe(() => Storage.getSecrets(keyDefaults), {}),
-        safe(() => chrome.storage.local.get(LAST_VOCAB_BACKUP_KEY), {}),
+        safe(() => chrome.storage.sync.get(SYNC_SETTING_KEYS), null),
+        safe(() => Storage.getSecrets(keyDefaults), null),
+        safe(() => chrome.storage.local.get(LAST_VOCAB_BACKUP_KEY), null),
         safe(() => CustomActions.loadActionList(), null),
         safe(() => ctx.glossary.loadStoredGlossary(), null),
         safe(async () => {
@@ -230,12 +235,26 @@
           return { configured, meta: configured ? await CloudSync.getCloudSyncMeta() : {} };
         }, null)
       ]);
-      return { settings: settings || {}, secrets: secrets || {}, lastBackupAt: local?.[LAST_VOCAB_BACKUP_KEY] || '', actions, glossary, cloud };
+      return { failed: { sync: !settings, secrets: !secrets, backup: !local }, settings: settings || {}, secrets: secrets || {}, lastBackupAt: local?.[LAST_VOCAB_BACKUP_KEY] || '', actions, glossary, cloud };
     }
 
     async function renderSettingsOverview() {
       const seq = ++overviewRenderSeq;
-      const overview = buildSettingsOverview(await loadSettingsOverviewData());
+      const data = await loadSettingsOverviewData();
+      const overview = buildSettingsOverview(data);
+      const { sync, secrets, backup } = data.failed;
+      // 無法取得的資料不推算預設值、金鑰缺口或備份時間。
+      const unavailable = { summary: '暫時讀不到，請重試' };
+      if (sync || secrets) {
+        overview.tiles.model = unavailable;
+        overview.attention = [];
+        overview.keys = [];
+      }
+      if (sync) {
+        overview.tiles.language = unavailable;
+        overview.tiles.obsidian = unavailable;
+      }
+      if (backup) overview.tiles.backup = unavailable;
       // 連續觸發時只畫最後一次讀到的資料
       if (seq !== overviewRenderSeq) return overview;
 
@@ -279,7 +298,15 @@
             Dom.ffbEl('button', { type: 'button', dataset: { goPanel: item.panel } }, '去設定')
           ]));
         });
-        list.hidden = !overview.attention.length;
+        if (sync || secrets || backup) {
+          const retry = Dom.ffbEl('button', { type: 'button' }, '重試');
+          retry.addEventListener('click', () => {
+            retry.disabled = true;
+            renderSettingsOverview();
+          });
+          list.append(Dom.ffbEl('li', null, [Dom.ffbEl('span', null, '部分設定讀取失敗'), retry]));
+        }
+        list.hidden = !list.childElementCount;
       }
       return overview;
     }
@@ -467,9 +494,11 @@
       activateSettingsPanel(entry.panel);
       openAncestorDetails(entry.target);
       const block = entry.target.closest('tr, .provider-row, .provider-card, .field, .info-block, .panel-head') || entry.target;
-      block.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-      const control = entry.target.htmlFor ? $(entry.target.htmlFor) : null;
-      control?.focus({ preventScroll: true });
+      // 標題命中時也要移交焦點，讓下一次 Tab 接續該段內容。
+      const control = (entry.target.htmlFor && $(entry.target.htmlFor)) || entry.target.closest('summary') || entry.target;
+      if (control === entry.target && !control.matches('input, select, textarea, button, summary')) control.tabIndex = -1;
+      control.focus({ preventScroll: true });
+      control.scrollIntoView?.({ block: 'center' });
       block.classList.remove('search-hit');
       void block.offsetWidth; // 重新觸發高亮動畫
       block.classList.add('search-hit');

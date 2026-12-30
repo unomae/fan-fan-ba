@@ -108,6 +108,7 @@
     }
 
     .summary-chart[hidden] { display: none; }
+    .summary:has(.summary-chart[hidden]) { grid-template-columns: minmax(0, 1fr); }
 
     .summary-bar-col {
       display: flex;

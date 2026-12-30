@@ -186,13 +186,6 @@ function renderFeatureModelsSummary() {
   lastFeatureModelsSummary = text;
 }
 
-function markSavedFeatureModels() {
-  ['dictionaryModel', 'pageTranslationModel'].forEach(id => {
-    const select = $(id);
-    if (select) select.dataset.savedModel = select.value || '';
-  });
-}
-
 function getProvidersInUse() {
   const mainModel = $('model')?.value || '';
   const ids = [mainModel, ...[...document.querySelectorAll('select[data-feature-model]')]
@@ -229,44 +222,89 @@ function initFeatureModelHints() {
   });
 }
 
-async function loadSettings() {
-  const [
-    { model, pageTranslationModel, dictionaryModel, targetLanguage, explanationLanguage, ttsLanguageMode, vocabularyHighlightMode, obsidianVault, obsidianDefaultFolder, customApiBase, customModelName },
-    { apiKey, groqApiKey, openrouterApiKey, customApiKey, ttsApiKey }
-  ] = await Promise.all([
-    chrome.storage.sync.get(SYNC_SETTING_KEYS),
-    Storage.getSecrets({ apiKey: '', groqApiKey: '', openrouterApiKey: '', customApiKey: '', ttsApiKey: '' })
-  ]);
+// 每個欄位以最後一次讀入的值為準。外部更新只接手未編輯的欄位。
+const secretFields = ['apiKey', 'groqApiKey', 'openrouterApiKey', 'customApiKey', 'ttsApiKey'];
+const formFields = [...SYNC_SETTING_KEYS, ...secretFields];
+const baseline = {};
+let settingsReady = false;
+let editRevision = 0;
+let testRevision = 0;
 
-  if (apiKey)                 $('apiKey').value                 = apiKey;
-  if (groqApiKey)             $('groqApiKey').value             = groqApiKey;
-  if (openrouterApiKey)       $('openrouterApiKey').value       = openrouterApiKey;
-  if (customApiBase && $('customApiBase'))     $('customApiBase').value   = customApiBase;
-  if (customModelName && $('customModelName')) $('customModelName').value = customModelName;
-  if (customApiKey && $('customApiKey'))       $('customApiKey').value    = customApiKey;
-  const currentModel = ModelRegistry.normalizeModel(model);
-  setModelSelectValue($('model'), currentModel);
-  if ($('pageTranslationModel')) setModelSelectValue($('pageTranslationModel'), pageTranslationModel ? ModelRegistry.normalizeModel(pageTranslationModel) : '');
-  if ($('dictionaryModel')) setModelSelectValue($('dictionaryModel'), dictionaryModel || '');
-  markSavedFeatureModels();
-  // 已填過自訂端點網址時，進階區塊預設展開
-  if (customApiBase && $('customEndpointCard')) $('customEndpointCard').open = true;
-  if (model && currentModel !== model) chrome.storage.sync.set({ model: currentModel });
-  if ($('targetLanguage')) $('targetLanguage').value = ModelRegistry.normalizeLanguage(targetLanguage, 'zh-TW');
-  if ($('explanationLanguage')) $('explanationLanguage').value = ModelRegistry.normalizeExplanationLanguage(explanationLanguage, 'target');
-  if ($('ttsLanguageMode')) $('ttsLanguageMode').value = ModelRegistry.normalizeTtsLanguageMode(ttsLanguageMode, 'auto');
-  if ($('vocabularyHighlightMode')) $('vocabularyHighlightMode').value = vocabularyHighlightMode === 'auto' ? 'auto' : 'off';
-  if (obsidianVault)          $('obsidianVault').value          = obsidianVault;
-  if (ttsApiKey)              $('ttsApiKey').value              = ttsApiKey;
-  if (obsidianDefaultFolder)  $('obsidianDefaultFolder').value  = obsidianDefaultFolder;
+function normalizedField(id, value) {
+  switch (id) {
+    case 'model': return ModelRegistry.normalizeModel(value);
+    case 'targetLanguage': return ModelRegistry.normalizeLanguage(value, 'zh-TW');
+    case 'explanationLanguage': return ModelRegistry.normalizeExplanationLanguage(value, 'target');
+    case 'ttsLanguageMode': return ModelRegistry.normalizeTtsLanguageMode(value, 'auto');
+    case 'vocabularyHighlightMode': return value === 'auto' ? 'auto' : 'off';
+    default: return String(value || '').trim();
+  }
+}
+
+function applyField(id, value) {
+  const field = $(id);
+  if (!field) return;
+  const next = normalizedField(id, value);
+  if (['model', 'dictionaryModel', 'pageTranslationModel'].includes(id)) setModelSelectValue(field, next);
+  else field.value = next;
+  baseline[id] = field.value;
+  if (field.hasAttribute('data-feature-model')) field.dataset.savedModel = field.value;
+}
+
+async function readSettings() {
+  const [sync, local] = await Promise.all([chrome.storage.sync.get(SYNC_SETTING_KEYS), Storage.getSecrets({})]);
+  return { ...sync, ...local };
+}
+
+async function loadSettings() {
+  const values = await readSettings();
+  for (const id of formFields) applyField(id, values[id]);
+  settingsReady = true;
+  ctx.compare.invalidateComparison();
+  if (values.customApiBase && $('customEndpointCard')) $('customEndpointCard').open = true;
   updateFeatureModelHints();
   ctx.navigation.clearSettingsDirty(['model', 'language', 'obsidian']);
+}
+
+function invalidateTest() {
+  testRevision++;
+  $('btnTest').disabled = false;
+  if ($('btnTestCustom')) $('btnTestCustom').disabled = false;
+  if ($('status')?.dataset.connection || $('status')?.className === 'ok') showStatus('', '');
+}
+
+function showTestStatus(revision, type, text) {
+  if (revision !== testRevision) return;
+  showStatus(type, text);
+  $('status').dataset.connection = 'true';
+}
+
+function syncExternalFields(changes, area) {
+  if (!settingsReady || !['local', 'sync'].includes(area)) return;
+  if (area === 'local' ? secretFields.some(id => id !== 'ttsApiKey' && changes[id])
+                       : changes.customApiBase || changes.customModelName) {
+    ctx.compare.invalidateComparison();
+    if (document.querySelector('[data-panel-content="compare"]:not([hidden])')) ctx.compare.renderCompareModels();
+  }
+  let refreshed = false;
+  for (const id of area === 'local' ? secretFields : SYNC_SETTING_KEYS) {
+    if (!changes[id] || !$(id) || $(id).value !== baseline[id]) continue;
+    if (normalizedField(id, changes[id].newValue) === baseline[id]) continue;
+    applyField(id, changes[id].newValue);
+    if (id === 'targetLanguage') ctx.compare.invalidateComparison();
+    refreshed = true;
+  }
+  if (refreshed) {
+    invalidateTest();
+    updateFeatureModelHints();
+  }
 }
 
 ctx.core = {
   buildFeatureModelOptions,
   updateFeatureModelHints,
-  loadSettings
+  loadSettings,
+  invalidateTest
 };
 
 // ── 顯示 / 隱藏 API Key 共用函式 ─────────────────────
@@ -335,21 +373,24 @@ function formatCustomEndpointTestResult({ kind, status = 0, modelName = '' }) {
 }
 
 async function testCustomEndpoint() {
+  const revision = ++testRevision;
+  const report = (type, text) => showTestStatus(revision, type, text);
   const apiKey = $('customApiKey')?.value.trim() || '';
   const modelName = $('customModelName')?.value.trim() || '';
   let endpoint;
   try {
     endpoint = ModelRegistry.normalizeCustomEndpoint($('customApiBase')?.value);
   } catch (error) {
-    showStatus('err', error.message);
+    report('err', error.message);
     return;
   }
-  if (!apiKey) { showStatus('err', '請先輸入自訂端點 API Key'); return; }
+  if (!apiKey) { report('err', '請先輸入自訂端點 API Key'); return; }
   const granted = await requestCustomEndpointPermission(endpoint.originPattern);
-  const show = result => showStatus(result.level, result.message);
+  if (revision !== testRevision) return;
+  const show = result => report(result.level, result.message);
   if (!granted) { show(formatCustomEndpointTestResult({ kind: 'permission' })); return; }
 
-  showStatus('info', '測試中...');
+  report('info', '測試中...');
   const button = $('btnTestCustom');
   if (button) button.disabled = true;
   try {
@@ -363,7 +404,7 @@ async function testCustomEndpoint() {
     const body = res.ok ? await res.json().catch(() => null) : null;
     show(classifyCustomEndpointResponse({ status: res.status, ok: res.ok, body, modelName }));
   } finally {
-    if (button) button.disabled = false;
+    if (button && revision === testRevision) button.disabled = false;
   }
 }
 
@@ -390,7 +431,15 @@ ctx.navigation.initSettingsSearch();
 initFeatureModelHints();
 ctx.navigation.initSettingsDirtyTracking();
 
-loadSettings();
+chrome.storage.onChanged?.addListener(syncExternalFields);
+function onFormEdit(event) {
+  if (!event.target.closest?.('.settings-panel') && !formFields.includes(event.target.id)) return;
+  editRevision++;
+  invalidateTest();
+}
+document.addEventListener('input', onFormEdit);
+document.addEventListener('change', onFormEdit);
+loadSettings().catch(() => showStatus('err', '設定讀取失敗，請重新整理後再試。'));
 ctx.diagnostics.initDiagnosticsPanel();
 ctx.vocabulary.initVocabularyBackup();
 ctx.actions.initActionEditor();
@@ -413,26 +462,36 @@ ctx.cloud.renderCloudSyncStatus();
 
 // ── 儲存設定 ─────────────────────────────────────────
 $('btnSave').addEventListener('click', async () => {
-  const apiKey           = $('apiKey').value.trim();
-  const groqApiKey       = $('groqApiKey').value.trim();
-  const openrouterApiKey = $('openrouterApiKey').value.trim();
-  const model            = $('model').value;
-  const pageTranslationValue = $('pageTranslationModel')?.value || '';
-  const pageTranslationModel = pageTranslationValue ? ModelRegistry.normalizeModel(pageTranslationValue) : '';
-  const dictionaryModel  = $('dictionaryModel')?.value || '';
-  const targetLanguage   = ModelRegistry.normalizeLanguage($('targetLanguage')?.value, 'zh-TW');
-  const explanationLanguage = ModelRegistry.normalizeExplanationLanguage($('explanationLanguage')?.value, 'target');
-  const ttsLanguageMode  = ModelRegistry.normalizeTtsLanguageMode($('ttsLanguageMode')?.value, 'auto');
-  const vocabularyHighlightMode = $('vocabularyHighlightMode')?.value === 'auto' ? 'auto' : 'off';
-  const customApiKey     = $('customApiKey')?.value.trim() || '';
+  if (!settingsReady) { showStatus('err', '設定尚未讀取完成，請重新整理後再試。'); return; }
+  const revision = editRevision;
+  invalidateTest();
+  showStatus('info', '儲存中…');
+  $('btnSave').disabled = true;
+  try {
+    await saveSettings(revision);
+  } catch {
+    showStatus('err', '無法完成儲存，草稿仍在。請檢查欄位內容或重新嘗試。');
+  } finally {
+    $('btnSave').disabled = false;
+  }
+});
 
-  // 自訂端點要先做：chrome.permissions.request 必須在使用者點擊後立刻呼叫
-  const custom = await prepareCustomEndpointSettings({
-    apiBase: $('customApiBase')?.value,
-    modelName: $('customModelName')?.value,
-    required: ModelRegistry.getProvider(model) === 'custom'
-  });
-  if (!custom.ok) { showStatus('err', custom.error); return; }
+async function saveSettings(revision) {
+  const draft = {};
+  for (const id of formFields) {
+    if ($(id) && $(id).value !== baseline[id]) draft[id] = normalizedField(id, $(id).value);
+  }
+  const model = normalizedField('model', $('model').value);
+  // 需要端點權限時必須在使用者點擊後立刻呼叫，避免無關欄位引發授權。
+  if ('customApiBase' in draft || 'customModelName' in draft || 'customApiKey' in draft ||
+      ('model' in draft && ModelRegistry.getProvider(model) === 'custom')) {
+    const custom = await prepareCustomEndpointSettings({
+      apiBase: $('customApiBase')?.value, modelName: $('customModelName')?.value,
+      required: ModelRegistry.getProvider(model) === 'custom'
+    });
+    if (!custom.ok) { showStatus('err', custom.error); return; }
+    if ('customApiBase' in draft) draft.customApiBase = custom.settings.customApiBase;
+  }
 
   const glossaryState = ctx.glossary.getGlossaryState();
   const glossaryDraft = glossaryState.loaded ? ctx.glossary.readGlossaryEditor() : null;
@@ -442,33 +501,65 @@ $('btnSave').addEventListener('click', async () => {
     return;
   }
 
-  let removedProviderLabel = '';
-  {
-    const provider = ModelRegistry.getProvider(model);
-    const info = ModelRegistry.PROVIDERS[provider];
-    const keyValue = { groq: groqApiKey, openrouter: openrouterApiKey, custom: customApiKey }[provider] ?? apiKey;
-    if (info.keyless) { /* 無需驗證 */ }
-    else if (!keyValue) {
-      const savedSecrets = await Storage.getSecrets({});
-      if (!savedSecrets[info.apiKeyName]) { /* 主模型仍保留缺金鑰提示 */ }
-      else if (ctx.backup.confirmRemoveProviderKey(info.label)) {
-        removedProviderLabel = info.label;
-      } else {
-        showStatus('err', `使用 ${info.label} 模型請輸入 ${info.label} API Key`);
-        return;
+  // 讀回與寫入在同一把鎖內，讓同一台電腦的設定分頁能偵測彼此的變更。
+  const write = async () => {
+    const latest = await readSettings();
+    const sync = {}, local = {};
+    for (const [id, value] of Object.entries(draft)) {
+      const stored = normalizedField(id, latest[id]);
+      if (stored !== baseline[id] && stored !== value) {
+        showStatus('err', '其他分頁已修改相同欄位。這次未儲存，請保留草稿後重新整理。');
+        return false;
       }
-    } else if (!keyValue.startsWith(info.keyPrefix)) { showStatus('err', `${info.label} API Key 格式不正確，應以 ${info.keyPrefix} 開頭`); return; }
-  }
-
-  const obsidianVault         = $('obsidianVault').value.trim();
-  const ttsApiKey             = $('ttsApiKey').value.trim();
-  const obsidianDefaultFolder = $('obsidianDefaultFolder').value.trim();
-
-  await Promise.all([
-    chrome.storage.sync.set({ model, pageTranslationModel, dictionaryModel, targetLanguage, explanationLanguage, ttsLanguageMode, vocabularyHighlightMode, obsidianVault, obsidianDefaultFolder, ...custom.settings }),
-    Storage.setSecrets({ apiKey, groqApiKey, openrouterApiKey, customApiKey, ttsApiKey })
-  ]);
-  markSavedFeatureModels();
+      if (value !== stored) (secretFields.includes(id) ? local : sync)[id] = value;
+    }
+    const info = ModelRegistry.PROVIDERS[ModelRegistry.getProvider(model)];
+    const key = info.apiKeyName;
+    if (key in local && !local[key] && latest[key]) {
+      if (!ctx.backup.confirmRemoveProviderKey(info.label)) {
+        showStatus('err', `使用 ${info.label} 模型請輸入 ${info.label} API Key`);
+        return false;
+      }
+      removedProviderLabel = info.label;
+    }
+    const keyValue = draft[key] ?? latest[key];
+    if ((key in draft || 'model' in draft) && keyValue && !keyValue.startsWith(info.keyPrefix)) {
+      showStatus('err', `${info.label} API Key 格式不正確，應以 ${info.keyPrefix} 開頭`);
+      return false;
+    }
+    // 一般設定和本機金鑰分開寫。各自成功就更新基準，讓部分失敗後仍能改回原值。
+    function rememberSaved(fields) {
+      for (const id of fields) {
+        if (!(id in draft)) continue;
+        const value = draft[id];
+        if (revision === editRevision || normalizedField(id, $(id).value) === value) applyField(id, value);
+        else {
+          baseline[id] = value;
+          if ($(id).hasAttribute('data-feature-model')) $(id).dataset.savedModel = value;
+        }
+      }
+    }
+    const hasSync = Object.keys(sync).length > 0;
+    try {
+      if (hasSync) await chrome.storage.sync.set(sync);
+    } catch {
+      showStatus('err', '同步設定未儲存，草稿仍在。請檢查欄位長度與儲存空間後重試。');
+      return false;
+    }
+    rememberSaved(SYNC_SETTING_KEYS);
+    renderFeatureModelsSummary();
+    try {
+      if (Object.keys(local).length) await Storage.setSecrets(local);
+    } catch {
+      showStatus('err', (hasSync ? '一般設定已儲存。' : '') + '本機金鑰寫入未完成，請保留草稿並重試。');
+      return false;
+    }
+    rememberSaved(secretFields);
+    return true;
+  };
+  let removedProviderLabel = '';
+  if (!(await (navigator.locks ? navigator.locks.request('ffb-settings', write) : write()))) return;
+  if (revision !== editRevision) { showStatus('info', '儲存期間有新的變更，請再儲存一次。'); return; }
   try {
     await ctx.actions.saveFeatureActionModels();
   } catch (error) {
@@ -488,6 +579,7 @@ $('btnSave').addEventListener('click', async () => {
       return;
     }
   }
+  if (revision !== editRevision) { showStatus('info', '儲存期間有新的變更，請再儲存一次。'); return; }
   const savedText = removedProviderLabel ? `✓ 設定已儲存（${removedProviderLabel} API Key 已移除）` : '✓ 設定已儲存';
   ctx.navigation.clearSettingsDirty(glossaryConflict || glossaryState.loadFailed ? ['model', 'language', 'obsidian'] : undefined);
   if (glossaryConflict) {
@@ -497,12 +589,14 @@ $('btnSave').addEventListener('click', async () => {
   } else {
     showStatus('ok', savedText);
   }
-});
+}
 
 // ── 測試連線 ─────────────────────────────────────────
 $('btnTest').addEventListener('click', async () => {
   const model = $('model').value || ModelRegistry.DEFAULT_MODEL;
   if (ModelRegistry.getProvider(model) === 'custom') return testCustomEndpoint();
+  const revision = ++testRevision;
+  const report = (type, text) => showTestStatus(revision, type, text);
   const isGroq = model.startsWith('groq:');
   const isOpenRouter = model.startsWith('openrouter:');
   const P = ModelRegistry.PROVIDERS;
@@ -533,11 +627,11 @@ $('btnTest').addEventListener('click', async () => {
   }
 
   if (!apiKey) {
-    showStatus('err', `請先輸入 ${providerLabel} API Key`);
+    report('err', `請先輸入 ${providerLabel} API Key`);
     return;
   }
 
-  showStatus('info', '測試中...');
+  report('info', '測試中...');
   $('btnTest').disabled = true;
 
   try {
@@ -546,7 +640,7 @@ $('btnTest').addEventListener('click', async () => {
     if ((isGroq || isOpenRouter) && !res.ok) {
       const err = await res.clone().json().catch(() => ({}));
       const fallbackModelId = ModelRegistry.getFallbackModelId(model);
-      if (ModelRegistry.shouldFallbackModel(model, res.status, err.error?.message)) {
+      if (revision === testRevision && ModelRegistry.shouldFallbackModel(model, res.status, err.error?.message)) {
         fallbackUsed = true;
         displayName = fallbackModelId;
         fetchBody = buildOpenAICompatTestBody(fallbackModelId);
@@ -554,14 +648,14 @@ $('btnTest').addEventListener('click', async () => {
       }
     }
     if (res.ok) {
-      showStatus('ok', `✓ 連線成功！模型：${displayName}${fallbackUsed ? '（備援）' : ''}`);
+      report('ok', `✓ 連線成功！模型：${displayName}${fallbackUsed ? '（備援）' : ''}`);
     } else {
-      showStatus('err', formatConnectionTestError(res.status, providerLabel));
+      report('err', formatConnectionTestError(res.status, providerLabel));
     }
   } catch (e) {
-    showStatus('err', e?.name === 'AbortError' ? '連線失敗：請求逾時，請稍後重試' : '網路錯誤：無法連線到 AI 服務');
+    report('err', e?.name === 'AbortError' ? '連線失敗：請求逾時，請稍後重試' : '網路錯誤：無法連線到 AI 服務');
   } finally {
-    $('btnTest').disabled = false;
+    if (revision === testRevision) $('btnTest').disabled = false;
   }
 });
 

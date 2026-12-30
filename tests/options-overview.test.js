@@ -137,6 +137,7 @@ describe('總覽與詳細頁切換', () => {
     for (const name of ['model', 'language', 'glossary', 'obsidian']) {
       tile(name).click();
       expect($('saveButtons').hidden).toBe(false);
+      expect($('btnTest').hidden).toBe(name !== 'model');
     }
     for (const name of ['actions', 'compare', 'backup', 'cloud', 'privacy']) {
       tile(name).click();
@@ -516,5 +517,88 @@ describe('報告補做：選項、變數、快捷鍵、內建動作', () => {
 
     options.renderOverviewShortcuts([]);
     expect($('overviewShortcuts').hidden).toBe(true);
+  });
+});
+
+describe('分頁同步、失敗重試與過期回應', () => {
+  it('舊分頁只寫語言，不會清掉另一頁的金鑰或改回舊模型', async () => {
+    await loadOptions();
+    store.apiKey = 'AIza_dummy';
+    chrome.storage.sync.get.mockResolvedValue({ model: 'gemini-3.8-flash' });
+    $('targetLanguage').value = 'en';
+    $('btnSave').click();
+    await flush();
+    expect(chrome.storage.sync.set).toHaveBeenCalledWith({ targetLanguage: 'en' });
+    expect(store.apiKey).toBe('AIza_dummy');
+  });
+
+  it('同欄位發生衝突時保留草稿且不寫入', async () => {
+    await loadOptions();
+    $('obsidianVault').value = 'draft';
+    chrome.storage.sync.get.mockResolvedValue({ obsidianVault: 'other' });
+    $('btnSave').click();
+    await flush();
+    expect(chrome.storage.sync.set).not.toHaveBeenCalled();
+    expect($('obsidianVault').value).toBe('draft');
+    expect($('status').textContent).toContain('其他分頁');
+  });
+
+  it('同步寫入失敗後能沿用原草稿重試', async () => {
+    await loadOptions();
+    chrome.storage.sync.set.mockRejectedValueOnce(new Error('QUOTA'));
+    $('obsidianVault').value = 'draft';
+    $('btnSave').click();
+    await flush();
+    expect($('status').className).toBe('err');
+    expect($('obsidianVault').value).toBe('draft');
+    $('btnSave').click();
+    await flush();
+    expect($('status').className).toBe('ok');
+    expect(chrome.storage.sync.set).toHaveBeenLastCalledWith({ obsidianVault: 'draft' });
+  });
+
+  it('一般設定寫入成功、金鑰失敗後，能改回原值並重試', async () => {
+    await loadOptions({ sync: { obsidianVault: 'original' } });
+    $('obsidianVault').value = 'saved';
+    $('groqApiKey').value = 'gsk_dummy';
+    chrome.storage.local.set.mockRejectedValueOnce(new Error('QUOTA'));
+    $('btnSave').click();
+    await flush();
+    expect($('status').textContent).toContain('一般設定已儲存');
+    expect(chrome.storage.sync.set).toHaveBeenCalledWith({ obsidianVault: 'saved' });
+    chrome.storage.sync.get.mockResolvedValue({ obsidianVault: 'saved' });
+    $('obsidianVault').value = 'original';
+    $('btnSave').click();
+    await flush();
+    expect(chrome.storage.sync.set).toHaveBeenLastCalledWith({ obsidianVault: 'original' });
+    expect(store.groqApiKey).toBe('gsk_dummy');
+    expect($('status').className).toBe('ok');
+  });
+
+  it('總覽讀取失敗時顯示重試，恢復後重新顯示模型', async () => {
+    await loadOptions();
+    chrome.storage.sync.get.mockRejectedValueOnce(new Error('offline'));
+    await options.renderSettingsOverview();
+    expect(overviewRow('model').textContent).toContain('暫時讀不到');
+    const retry = [...document.querySelectorAll('#settingsOverview button')].find(b => b.textContent === '重試');
+    retry.click();
+    await flush();
+    expect(overviewRow('model').textContent).not.toContain('暫時讀不到');
+    expect(retry.isConnected).toBe(false);
+  });
+
+  it('連線測試送出後清空金鑰，舊回應不得顯示成功', async () => {
+    await loadOptions({ hash: '#model' });
+    let release;
+    global.fetch.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+    $('groqApiKey').value = 'gsk_dummy';
+    $('btnTest').click();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    $('groqApiKey').value = '';
+    $('groqApiKey').dispatchEvent(new Event('input', { bubbles: true }));
+    release({ ok: true });
+    await flush();
+    expect($('status').textContent).toBe('');
+    expect($('btnTest').disabled).toBe(false);
   });
 });

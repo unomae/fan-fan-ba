@@ -428,8 +428,10 @@ function hideAutoSaveToast(el) {
 // ── 以下函式與原版相同 ────────────────────────────────
 
 function hideResultCard() {
+  const returnToBall = resultCard?.querySelector('.g-floating-library') && resultCard.contains(document.activeElement);
   stopActiveSpeech();
   resultCard?.classList.remove('g-show');
+  if (returnToBall) document.querySelector('#fanfanba-floating .ffb-ball-main')?.focus({ preventScroll: true });
   closeSourceEditor();
   cardModelOverride = null;
 }

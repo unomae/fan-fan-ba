@@ -33,6 +33,9 @@
   --accent-solid-hover: var(--lime-10);
   --accent-on-solid: var(--lime-12);
   --accent-text: var(--lime-11);
+  /* 淡色底上的小字使用同色系深階，圖示維持原色。 */
+  --accent-on-soft: var(--lime-12);
+  --warn-on-soft: var(--amber-12);
 
   --warn-soft: var(--amber-3);
   --warn-line: var(--amber-6);
@@ -87,6 +90,8 @@
     --field: var(--olive-3);
     /* 深色底上 lime 9 仍配深色字 */
     --accent-on-solid: var(--lime-1);
+    --accent-on-soft: var(--accent-text);
+    --warn-on-soft: var(--warn-text);
     --page-bg:
       radial-gradient(circle at 10% 0%, color-mix(in srgb, var(--amber-9) 5%, transparent), transparent 28%),
       radial-gradient(circle at 90% 14%, color-mix(in srgb, var(--lime-9) 7%, transparent), transparent 30%),

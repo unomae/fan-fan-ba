@@ -130,7 +130,7 @@ function mountVocabularyReviewSession(container, queue, options = {}) {
           ])
           : ffbEl('span', { class: 'g-review-hint' }, '點一下看釋義')
       ]),
-      state.flipped && ffbEl('div', { class: 'g-review-grades' }, getVocabularyReviewGrades().map(([grade, label], i) =>
+      ...(state.flipped ? [ffbEl('div', { class: 'g-review-grades' }, getVocabularyReviewGrades().map(([grade, label], i) =>
         ffbEl('button', {
           class: 'g-review-grade', type: 'button',
           dataset: { vocabReview: item.id, reviewGrade: grade },
@@ -138,7 +138,7 @@ function mountVocabularyReviewSession(container, queue, options = {}) {
         }, [
           ffbEl('span', { class: 'g-review-grade-label' }, label),
           intervals[grade] && ffbEl('span', { class: 'g-review-grade-days' }, `${intervals[grade]} 天後`)
-        ]))),
+        ])))] : []),
       ffbEl('button', { class: 'g-review-show-all', type: 'button' }, '看全部單字')
     );
 

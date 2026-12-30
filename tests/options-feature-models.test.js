@@ -130,7 +130,8 @@ describe('設定頁：各功能使用的模型', () => {
   });
 
   it('儲存設定：字典與全文翻譯寫進一般設定，動作的模型寫回動作清單', async () => {
-    await loadOptions();
+    // 三個欄位都從不同的舊值改過來，確認清除覆寫也能落盤。
+    await loadOptions({ sync: { model: GEMINI, pageTranslationModel: 'builtin:translator' } });
     typeInto('groqApiKey', 'gsk_test');
     choose('model', GROQ);
     choose('dictionaryModel', GEMINI);

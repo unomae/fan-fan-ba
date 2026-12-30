@@ -22,7 +22,8 @@
       const input = (field, label, maxlength) => {
         const el = Dom.ffbEl('input', { type: 'text', class: `glossary-${field}`, maxlength, 'aria-label': label, autocomplete: 'off', spellcheck: 'false' });
         el.value = term[field] || '';
-        return el;
+        const caption = field === 'note' ? '備註（選填）' : label;
+        return [Dom.ffbEl('span', { class: 'glossary-caption', 'aria-hidden': 'true' }, caption), el];
       };
       const remove = Dom.ffbEl('button', { class: 'btn-test', type: 'button', 'aria-label': '刪除這一列' }, '刪除');
       const row = Dom.ffbEl('tr', { class: 'glossary-row' }, [

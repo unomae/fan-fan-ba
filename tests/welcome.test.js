@@ -116,7 +116,7 @@ describe('Welcome module', () => {
     expect(stepState('obsidian')).toEqual({ done: false, label: '標記完成' });
   });
 
-  it('任一家 API Key 設好就自動勾掉 step 1', async () => {
+  it('預設模型的 API Key 設好就自動勾掉 step 1', async () => {
     localStore.groqApiKey = 'gsk_dummy';
     const welcome = load();
     await welcome.refreshSteps();
@@ -126,9 +126,24 @@ describe('Welcome module', () => {
     expect(stepState('firstuse').done).toBe(false);
   });
 
-  it('只設定自訂端點的金鑰也算 step 1 完成', async () => {
+  it('只填另一家金鑰仍需設定預設模型', async () => {
+    localStore.apiKey = 'AIza-dummy';
+    const welcome = load();
+    await welcome.refreshSteps();
+    expect(stepState('apikey').done).toBe(false);
+    chrome.storage.sync.get.mockResolvedValue({ model: 'gemini-3.8-flash' });
+    await welcome.refreshSteps();
+    expect(stepState('apikey').done).toBe(true);
+  });
+
+  it('自訂端點除了金鑰還需要網址和模型名', async () => {
+    const model = require('../models').CUSTOM_ENDPOINT_MODEL;
+    chrome.storage.sync.get.mockResolvedValue({ model });
     localStore.customApiKey = 'sk-dummy';
     const welcome = load();
+    await welcome.refreshSteps();
+    expect(stepState('apikey').done).toBe(false);
+    chrome.storage.sync.get.mockResolvedValue({ model, customApiBase: 'https://example.test/v1', customModelName: 'sample' });
     await welcome.refreshSteps();
 
     expect(stepState('apikey')).toEqual({ done: true, label: '已設定' });
@@ -184,7 +199,7 @@ describe('Welcome module', () => {
     expect(stepState('apikey').done).toBe(false);
 
     // 使用者去設定頁填了 key
-    localStore.apiKey = 'AIza-dummy';
+    localStore.groqApiKey = 'gsk_dummy';
     Object.defineProperty(document, 'hidden', { value: false, configurable: true });
     document.dispatchEvent(new Event('visibilitychange'));
     // 刻意**不**手動呼叫 refreshSteps：這條要驗的就是 listener 自己會重算。
@@ -198,7 +213,7 @@ describe('Welcome module', () => {
     const welcome = load();
     await welcome.refreshSteps();
 
-    localStore.apiKey = 'AIza-dummy';
+    localStore.groqApiKey = 'gsk_dummy';
     Object.defineProperty(document, 'hidden', { value: true, configurable: true });
     document.dispatchEvent(new Event('visibilitychange'));
     await flush();
@@ -284,7 +299,7 @@ describe('Welcome module', () => {
   });
 
   it('金鑰設好後按鈕改成「修改金鑰」（不跟狀態標籤的「已設定」重複），仍可點回設定頁', async () => {
-    localStore.apiKey = 'AIza-dummy';
+    localStore.groqApiKey = 'gsk_dummy';
     chrome.runtime.sendMessage.mockReset().mockResolvedValueOnce({});
     const welcome = load();
     await welcome.refreshSteps();

@@ -273,7 +273,7 @@ describe('Options module', () => {
   // QA（2026-08-13，MANUAL-QA.md §5）發現：清空目前模型的 key 欄位按儲存會被必填驗證擋下，
   // UI 永遠清不掉金鑰（當時只能直接刪 storage）。契約＝空欄位＋confirm 確認 → 移除；取消 → 維持必填錯誤。
   describe('API Key 移除（清空欄位＋確認）', () => {
-    const GROQ_MODEL = 'groq:meta-llama/llama-4-scout-17b-16e-instruct';
+    const GROQ_MODEL = 'groq:openai/gpt-oss-120b';
 
     const saveCurrentSettings = async () => {
       global.optionsModule.renderModelSelect();
@@ -284,8 +284,11 @@ describe('Options module', () => {
     };
 
     // 「移除」的前提是之前真的存過這家金鑰
-    beforeEach(() => {
+    beforeEach(async () => {
       chrome.storage.local.get.mockResolvedValue({ groqApiKey: 'gsk_dummy_saved' });
+      // 先載入已存的金鑰再清空，避免把其他頁新存的值當成使用者主動移除。
+      await global.optionsModule.loadSettings();
+      document.getElementById('groqApiKey').value = '';
     });
 
     afterEach(() => {
@@ -297,6 +300,8 @@ describe('Options module', () => {
       const originalConfirm = window.confirm;
       window.confirm = jest.fn(() => false);
       chrome.storage.local.get.mockResolvedValue({});
+      await global.optionsModule.loadSettings();
+      document.getElementById('obsidianVault').value = 'Notes';
       chrome.storage.sync.set.mockClear();
 
       try {
@@ -367,10 +372,13 @@ describe('Options module', () => {
   });
 
   describe('瀏覽器內建（只做頁面翻譯的 keyless 模型）', () => {
+    beforeEach(async () => { await global.optionsModule.loadSettings(); });
+
     it('改用內建翻譯不會跳過移除既有主模型金鑰的確認', async () => {
       const originalConfirm = window.confirm;
       window.confirm = jest.fn(() => false);
       chrome.storage.local.get.mockResolvedValue({ groqApiKey: 'gsk_dummy_saved' });
+      await global.optionsModule.loadSettings();
       try {
         global.optionsModule.renderModelSelect();
         global.optionsModule.renderPageTranslationModelSelect();
@@ -431,7 +439,7 @@ describe('Options module', () => {
         document.getElementById('apiKey').value = 'AIzaTestKeyValue';
         document.getElementById('pageTranslationModel').value = 'builtin:translator';
         document.getElementById('btnSave').click();
-        await flushPromises();
+        await flushPromises(32);
 
         expect(window.confirm).not.toHaveBeenCalled();
         expect(document.getElementById('status').className).toBe('ok');
