@@ -316,6 +316,51 @@ describe('Popup module', () => {
       expect(list().querySelector('[aria-checked="true"]')).not.toBeNull();
     });
 
+    it('展開後依 Chrome 實際高度縮短清單，PDF 與停用提示也計入，收合時還原留白', () => {
+      const popup = global.popupModule;
+      popup.renderModels(popup.MODELS[0].id);
+      popup.setPdfOptionsExpanded(false);
+      const originalHeight = window.innerHeight;
+      const resize = height => {
+        window.innerHeight = height;
+        window.dispatchEvent(new Event('resize'));
+      };
+      // 重播 1280×600 的實測值。jsdom 不排版，模擬清單與其他區塊所占的高度。
+      let notice = 0;
+      const modelHeight = jest.spyOn(list(), 'offsetHeight', 'get')
+        .mockImplementation(() => parseInt(list().style.maxHeight, 10) || 240);
+      const item = jest.spyOn(list().firstElementChild, 'getBoundingClientRect').mockReturnValue({ height: 53 });
+      const bodyHeight = jest.spyOn(document.body, 'offsetHeight', 'get').mockImplementation(() =>
+        374 + list().offsetHeight + notice + (document.getElementById('pdfOptions').hidden ? 0 : 32)
+        - (document.body.classList.contains('compact-models') ? 24 : 0));
+      try {
+        window.innerHeight = 372;
+        popup.setModelListExpanded(true);
+        expect(list().style.maxHeight).toBe('222px');
+        resize(498);
+        expect(list().style.maxHeight).toBe('124px');
+        popup.setPdfOptionsExpanded(true);
+        expect(list().style.maxHeight).toBe('92px');
+        notice = 50;
+        resize(498);
+        expect(list().offsetHeight).toBeGreaterThanOrEqual(53);
+        expect(document.body.offsetHeight).toBeLessThanOrEqual(498);
+        expect(document.body.classList.contains('compact-models')).toBe(true);
+        popup.setModelListExpanded(false);
+        expect(document.body.classList.contains('compact-models')).toBe(false);
+        popup.setModelListExpanded(true);
+        resize(596);
+        expect(list().style.maxHeight).toBe('140px');
+      } finally {
+        resize(originalHeight);
+        popup.setModelListExpanded(false);
+        popup.setPdfOptionsExpanded(false);
+        bodyHeight.mockRestore();
+        item.mockRestore();
+        modelHeight.mockRestore();
+      }
+    });
+
     it('方向鍵切換且清單只留一個 Tab 停靠點，Esc 回到更換', async () => {
       global.popupModule.renderModels(global.popupModule.MODELS[0].id);
       global.popupModule.setModelListExpanded(true);

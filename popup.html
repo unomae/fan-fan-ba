@@ -22,6 +22,8 @@
     /* 三種字級：14 標題、13 內文、12 輔助（popup 空間小，內文比全頁面小一級） */
     body {
       width: 304px;
+      /* Chrome 會把彈窗高度取整；多行狀態文字的小數高度可能多出 1px 捲動。 */
+      height: calc-size(auto, round(up, size, 1px));
       overflow-x: hidden;
       color: var(--text);
       background: var(--page);
@@ -267,8 +269,12 @@
       font-weight: 600;
     }
 
-    /* 模型清單預設收合，展開後自己捲。max-height 是上限，
-       popup.js 展開時再依剩餘空間收緊，讓整個彈窗不超過 Chrome 的 600px */
+    /* 矮螢幕同時顯示多段狀態時，縮小上下留白，保留完整選項和快捷鍵。 */
+    .compact-models .header { padding-block: 6px; }
+    .compact-models .page-translation { padding-block: 4px; }
+    .compact-models .section { padding-top: 4px; }
+
+    /* 模型清單依 popup.js 量到的剩餘空間收緊，展開後自己捲。 */
     .model-list {
       display: flex;
       flex-direction: column;

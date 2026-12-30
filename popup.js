@@ -14,10 +14,10 @@ let pageStatusRevision = 0;
 // 單字本摘要的讀取狀態：loading｜ready｜error；ready 時帶 summary
 let popupVocabState = { status: 'loading' };
 
-// Chrome 彈窗最高 600px；模型清單展開時依剩餘空間收緊，最少留兩項的高度
-const POPUP_MAX_HEIGHT = 600;
+// 先讓 Chrome 依內容展開彈窗，保留 4px 餘裕。矮螢幕另依實際視窗高度縮小上限。
+const POPUP_MAX_HEIGHT = 600 - 4;
 const MODEL_LIST_MAX_HEIGHT = 240;
-const MODEL_LIST_MIN_HEIGHT = 96;
+let popupHeightLimit = POPUP_MAX_HEIGHT;
 // 長條圖可用高度（px）；count 為 0 的那根留 2px 的底
 const SUMMARY_BAR_MAX_HEIGHT = 36;
 const SUMMARY_BAR_ZERO_HEIGHT = 2;
@@ -85,7 +85,7 @@ function renderModels(currentId) {
 // 不用 scrollIntoView：它會沿祖先鏈一路捲，把 header 推出視野（實測過）。
 // 清單收合時量不到高度，所以展開時要再叫一次。
 function scrollActiveModelIntoView(list) {
-  const active = list.querySelector('.model-item.active');
+  const active = list.querySelector('.model-item:focus') || list.querySelector('.model-item.active');
   if (active && list.scrollHeight > list.clientHeight) {
     const listBox   = list.getBoundingClientRect();
     const activeBox = active.getBoundingClientRect();
@@ -109,20 +109,41 @@ function setModelListExpanded(expanded) {
   if (!expanded && list.contains(document.activeElement)) toggle.focus();
   list.hidden = !expanded;
   toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-  if (expanded) {
-    fitModelListHeight();
-    scrollActiveModelIntoView(list);
-  }
+  if (expanded) fitModelListHeight();
+  else document.body.classList.remove('compact-models');
 }
 
-// 依目前其他區塊的高度算出清單還能用多少，讓整個彈窗不超過 600px、不出現雙捲軸
+// 用內容的實際高度扣除清單，不把視窗底部的空白算成其他區塊。
 function fitModelListHeight() {
   const list = document.getElementById('modelList');
   if (!list || list.hidden) return;
-  list.style.maxHeight = '';
-  const others = document.documentElement.scrollHeight - list.offsetHeight;
-  const room = POPUP_MAX_HEIGHT - others - 4;
-  list.style.maxHeight = `${Math.max(MODEL_LIST_MIN_HEIGHT, Math.min(MODEL_LIST_MAX_HEIGHT, room))}px`;
+  const available = () => popupHeightLimit - (document.body.offsetHeight - list.offsetHeight);
+  const oneItem = Math.ceil(list.firstElementChild?.getBoundingClientRect().height || 0);
+  document.body.classList.remove('compact-models');
+  let room = available();
+  if (room < oneItem) {
+    document.body.classList.add('compact-models');
+    room = available();
+  }
+  // 若放大文字後仍放不下，至少保留一個完整選項，允許外層捲動。
+  list.style.maxHeight = `${Math.max(oneItem, Math.min(MODEL_LIST_MAX_HEIGHT, room))}px`;
+  scrollActiveModelIntoView(list);
+}
+
+// 收合時的 innerHeight 只夠放原有內容。展開後由 Chrome 回報尺寸，才知道是否受限。
+window.addEventListener('resize', () => {
+  if (document.getElementById('modelList')?.hidden || !window.innerHeight) return;
+  if (window.innerHeight < document.body.offsetHeight || window.innerHeight > popupHeightLimit) {
+    popupHeightLimit = Math.min(POPUP_MAX_HEIGHT, window.innerHeight);
+    fitModelListHeight();
+  }
+});
+
+// 切換模型、顯示缺金鑰或翻譯狀態時，彈窗達到上限後不一定再觸發 resize。
+if (typeof ResizeObserver !== 'undefined') {
+  const observer = new ResizeObserver(fitModelListHeight);
+  document.querySelectorAll('.page-translation, #keyAlert, #openLibraryStatus, #pdfPopupStatus, .shortcuts')
+    .forEach(el => observer.observe(el));
 }
 
 // ── 切換模型 ──────────────────────────────────────────
