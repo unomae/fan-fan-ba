@@ -30,7 +30,7 @@ test('Jest expands project globs, preserves module suggestions, and enforces glo
     const consumer = createRequire(require.resolve(parent));
     assert.equal(consumer('glob/package.json').version, '14.0.7', parent);
     const globConsumer = createRequire(consumer.resolve('glob'));
-    assert.equal(globConsumer('minimatch/package.json').version, '11.0.10', parent);
+    assert.equal(globConsumer('minimatch/package.json').version, '11.0.31', parent);
   }
   // Match Jest's canonical paths, including macOS aliases and Windows 8.3 temp names.
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'jest compat ')));
