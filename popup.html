@@ -83,34 +83,38 @@
     .text-button:hover { background: var(--accent-soft); }
     .text-button:focus-visible, .model-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 
-    /* ── 今日摘要：固定高度，讀到資料前後版面不跳動 ── */
+    /* 今日摘要：保留原本的最小高度，文字和七日圖放不下時分成上下兩排。 */
     .summary {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      grid-template-rows: 16px 20px 18px;
-      column-gap: 12px;
-      row-gap: 2px;
-      height: 76px;
-      padding: 10px 12px 0 14px;
-      overflow: hidden;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 12px;
+      min-height: 76px;
+      padding: 10px 12px 8px 14px;
     }
 
+    .summary-copy { display: grid; gap: 2px; flex: 1 1 max-content; min-width: 0; }
     .summary-date { color: var(--text-muted); font-size: 12px; line-height: 16px; }
     .summary-title { font-size: 14px; font-weight: 700; line-height: 20px; }
     .summary-sub { color: var(--text-muted); font-size: 12px; line-height: 18px; }
-    .summary-date, .summary-title, .summary-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* Chrome 最小字型放大後，ic 跟著實際中文字尺寸增加，避免不同列的文字相疊。 */
+    .summary-copy p, .summary-sub span { display: flex; align-items: center; min-height: 1.3ic; }
+    .summary-sub { flex-wrap: wrap; }
+    .summary-day, .model-badge, .shortcut-key {
+      display: inline-flex;
+      align-items: center;
+      min-height: 1.2ic;
+    }
 
     /* 7 根長條：高度由 popup.js 依數量設定，0 那根留 2px 的底 */
     .summary-chart {
-      grid-column: 2;
-      grid-row: 1 / span 3;
       display: flex;
+      flex: 1 0 auto;
+      justify-content: space-between;
       align-items: flex-end;
       gap: 4px;
     }
 
     .summary-chart[hidden] { display: none; }
-    .summary:has(.summary-chart[hidden]) { grid-template-columns: minmax(0, 1fr); }
 
     .summary-bar-col {
       display: flex;
@@ -118,8 +122,7 @@
       align-items: center;
       justify-content: flex-end;
       gap: 2px;
-      width: 16px;
-      height: 100%;
+      min-width: 16px;
     }
 
     .summary-bar {
@@ -255,7 +258,7 @@
     }
 
     .model-row-label { color: var(--text-muted); font-size: 12px; font-weight: 600; }
-    .model-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+    .model-row-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
 
     .section-head {
       display: flex;
@@ -291,6 +294,7 @@
 
     .model-item {
       display: flex;
+      flex-shrink: 0;
       align-items: center;
       gap: 10px;
       width: 100%;
@@ -325,12 +329,13 @@
 
     .model-title {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
     }
 
-    .model-name { font-weight: 600; }
+    .model-name { font-weight: 600; overflow-wrap: anywhere; }
 
     .model-desc {
       margin-top: 2px;
@@ -406,9 +411,11 @@
 
   <!-- 今日摘要：由 popup.js 讀單字本後補上；讀到前只顯示「讀取中…」 -->
   <section class="summary" id="vocabSummary" aria-label="今日單字摘要">
-    <p class="summary-date" id="summaryDate"></p>
-    <p class="summary-title" id="summaryTitle" role="status">讀取中…</p>
-    <p class="summary-sub" id="summarySub"></p>
+    <div class="summary-copy">
+      <p class="summary-date" id="summaryDate"></p>
+      <p class="summary-title" id="summaryTitle" role="status">讀取中…</p>
+      <p class="summary-sub" id="summarySub"></p>
+    </div>
     <div class="summary-chart" id="summaryChart" role="list" hidden></div>
   </section>
 

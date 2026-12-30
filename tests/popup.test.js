@@ -269,7 +269,9 @@ describe('Popup module', () => {
     it('空單字本：說明怎麼收，不畫圖', async () => {
       await loadSummary({ ok: true, items: [] });
       expect(text('summaryTitle')).toBe('還沒有收藏單字');
-      expect(text('summarySub')).toContain('「收藏」');
+      expect(text('summarySub')).toBe('查單字時按結果卡上的「收藏」就會收進來');
+      expect([...document.querySelectorAll('#summarySub span')].map(span => span.textContent))
+        .toEqual(['查單字時按結果卡上的', '「收藏」就會收進來']);
       expect(document.getElementById('summaryChart').hidden).toBe(true);
     });
 
@@ -358,6 +360,41 @@ describe('Popup module', () => {
         bodyHeight.mockRestore();
         item.mockRestore();
         modelHeight.mockRestore();
+      }
+    });
+
+    it('放大文字時依最高選項決定捲動區，收合前就超高也能切換回單層捲動', () => {
+      const popup = global.popupModule;
+      popup.renderModels(popup.MODELS[0].id);
+      popup.setModelListExpanded(false);
+      const originalHeight = window.innerHeight;
+      const models = list().querySelectorAll('.model-item');
+      const first = jest.spyOn(models[0], 'getBoundingClientRect').mockReturnValue({ height: 72 });
+      const wrapped = jest.spyOn(models[2], 'getBoundingClientRect').mockReturnValue({ height: 128 });
+      const body = jest.spyOn(document.body, 'offsetHeight', 'get').mockReturnValue(400);
+      const initial = jest.spyOn(document.body, 'scrollHeight', 'get').mockReturnValue(400);
+      models[0].scrollIntoView = jest.fn();
+      try {
+        window.innerHeight = 378;
+        popup.setModelListExpanded(true);
+        expect(list().style.maxHeight).toBe('none');
+        expect(models[0].scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+
+        // 剩 98px，第一列放得下，但第三列換行後仍會被裁切。
+        window.innerHeight = 498;
+        window.dispatchEvent(new Event('resize'));
+        expect(list().style.maxHeight).toBe('none');
+        window.innerHeight = 596;
+        window.dispatchEvent(new Event('resize'));
+        expect(list().style.maxHeight).toBe('196px');
+      } finally {
+        window.innerHeight = originalHeight;
+        window.dispatchEvent(new Event('resize'));
+        popup.setModelListExpanded(false);
+        initial.mockRestore();
+        body.mockRestore();
+        first.mockRestore();
+        wrapped.mockRestore();
       }
     });
 

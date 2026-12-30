@@ -80,13 +80,14 @@ function renderModels(currentId) {
   scrollActiveModelIntoView(list);
 }
 
-// 清單超過可視高度時會自己捲，這裡把目前選用的模型帶進視野，
-// 否則選到第 6 個之後開 popup 會看不到自己選的是哪個。
-// 不用 scrollIntoView：它會沿祖先鏈一路捲，把 header 推出視野（實測過）。
-// 清單收合時量不到高度，所以展開時要再叫一次。
+// 一次只捲一層。一般情況只捲清單，空間不足時改由彈窗帶出目前選項。
 function scrollActiveModelIntoView(list) {
+  if (list.hidden) return;
   const active = list.querySelector('.model-item:focus') || list.querySelector('.model-item.active');
-  if (active && list.scrollHeight > list.clientHeight) {
+  if (!active) return;
+  if (list.style.maxHeight === 'none') {
+    active.scrollIntoView({ block: 'nearest' });
+  } else if (list.scrollHeight > list.clientHeight) {
     const listBox   = list.getBoundingClientRect();
     const activeBox = active.getBoundingClientRect();
     list.scrollTop += activeBox.top - listBox.top - (list.clientHeight - activeBox.height) / 2;
@@ -105,6 +106,10 @@ function setModelListExpanded(expanded) {
   const list = document.getElementById('modelList');
   const toggle = document.getElementById('toggleModelList');
   if (!list || !toggle) return;
+  // 收合狀態已經超出視窗時，展開不會再觸發 Chrome 的 resize。
+  if (expanded && list.hidden && window.innerHeight && document.body.scrollHeight > window.innerHeight) {
+    popupHeightLimit = Math.min(POPUP_MAX_HEIGHT, window.innerHeight);
+  }
   // 收起時焦點若還在清單裡（鍵盤選完），移回「更換」鈕，避免焦點掉到看不見的地方
   if (!expanded && list.contains(document.activeElement)) toggle.focus();
   list.hidden = !expanded;
@@ -118,15 +123,16 @@ function fitModelListHeight() {
   const list = document.getElementById('modelList');
   if (!list || list.hidden) return;
   const available = () => popupHeightLimit - (document.body.offsetHeight - list.offsetHeight);
-  const oneItem = Math.ceil(list.firstElementChild?.getBoundingClientRect().height || 0);
+  // 每個模型的名稱、供應商和說明換行數不同，第一項不一定最高。
+  const tallest = Math.ceil(Math.max(0, ...Array.from(list.children, item => item.getBoundingClientRect().height)));
   document.body.classList.remove('compact-models');
   let room = available();
-  if (room < oneItem) {
+  if (room < tallest) {
     document.body.classList.add('compact-models');
     room = available();
   }
-  // 若放大文字後仍放不下，至少保留一個完整選項，允許外層捲動。
-  list.style.maxHeight = `${Math.max(oneItem, Math.min(MODEL_LIST_MAX_HEIGHT, room))}px`;
+  // 連最高的一項都放不下時，展開整份清單，讓彈窗成為唯一捲動區。
+  list.style.maxHeight = room < tallest ? 'none' : `${Math.min(room, Math.max(tallest, MODEL_LIST_MAX_HEIGHT))}px`;
   scrollActiveModelIntoView(list);
 }
 
@@ -142,7 +148,7 @@ window.addEventListener('resize', () => {
 // 切換模型、顯示缺金鑰或翻譯狀態時，彈窗達到上限後不一定再觸發 resize。
 if (typeof ResizeObserver !== 'undefined') {
   const observer = new ResizeObserver(fitModelListHeight);
-  document.querySelectorAll('.page-translation, #keyAlert, #openLibraryStatus, #pdfPopupStatus, .shortcuts')
+  document.querySelectorAll('#vocabSummary, .page-translation, #keyAlert, #openLibraryStatus, #pdfPopupStatus, .model-row, .shortcuts')
     .forEach(el => observer.observe(el));
 }
 
@@ -296,7 +302,12 @@ function renderVocabSummary(state) {
     date.textContent = formatSummaryDate(now);
     if (summary.total === 0) {
       title.textContent = '還沒有收藏單字';
-      sub.textContent = '查單字時按結果卡上的「收藏」就會收進來';
+      // 窄版以完整片語換行，避免「收藏」被拆散。
+      for (const part of ['查單字時按結果卡上的', '「收藏」就會收進來']) {
+        const span = document.createElement('span');
+        span.textContent = part;
+        sub.append(span);
+      }
     } else {
       title.textContent = summary.today > 0 ? `今天收了 ${summary.today} 個字` : '今天還沒收新的字';
       sub.textContent = summary.due > 0 ? `${summary.due} 個等你複習` : '沒有待複習的字';
